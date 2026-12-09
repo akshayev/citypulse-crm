@@ -90,18 +90,25 @@ function PitchGeneratorInner() {
 
       if (!reader) throw new Error("No response body");
 
+      let received = "";
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
 
         const chunk = decoder.decode(value, { stream: true });
+        received += chunk;
         setStreamedText((prev) => prev + chunk);
       }
+      if (!received.trim()) throw new Error("The AI returned an empty pitch. Please retry.");
     } catch (err) {
       // Drop any partial text so the error (and a clear retry) is shown
       // instead of a half-written pitch that looks complete.
       setStreamedText("");
-      setError(err instanceof Error ? err.message : "Generation failed");
+      setError(
+        err instanceof Error && err.message !== "Failed to fetch"
+          ? err.message
+          : "The AI service failed to respond. Please retry in a moment."
+      );
       toast.error("Failed to generate pitch. Click Generate to retry.");
     } finally {
       setIsStreaming(false);

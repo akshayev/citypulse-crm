@@ -122,15 +122,25 @@ Context: ${reasoning}`;
         const run = async (
           model: Parameters<typeof streamText>[0]["model"]
         ) => {
+          // streamText does not throw on provider errors: it reports them via
+          // onError and the text stream simply ends empty. Capture the error so
+          // an empty result triggers the Groq fallback / a visible failure.
+          let streamError: unknown;
           const result = streamText({
             model,
             system: systemPrompt,
             prompt: userPrompt,
             temperature: 0.7,
+            onError: ({ error }) => {
+              streamError = error;
+            },
           });
           for await (const chunk of result.textStream) {
             emittedAny = true;
             controller.enqueue(encoder.encode(chunk));
+          }
+          if (!emittedAny) {
+            throw streamError ?? new Error("Model returned an empty response");
           }
         };
 

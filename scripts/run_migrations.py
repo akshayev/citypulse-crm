@@ -35,6 +35,9 @@ def _connect():
         sys.exit("SUPABASE_DB_URL is not set (postgresql://… session-pooler URL).")
     import psycopg2
 
+    # Hosted Supabase needs TLS; an explicit ?sslmode=... in the URL wins (local dev).
+    if "sslmode=" in url:
+        return psycopg2.connect(url)
     return psycopg2.connect(url, sslmode="require")
 
 
