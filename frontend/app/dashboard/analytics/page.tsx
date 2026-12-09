@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 
 import { useQuery } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
+import { useRole } from "@/lib/hooks/use-role";
 import {
   BarChart3,
   Flame,
@@ -15,12 +16,17 @@ import {
 } from "lucide-react";
 
 /**
- * Admin Analytics Dashboard
+ * Analytics (cost/quota/pipeline-health blocks are admin-only)
  * Shows total leads, leads by status, API usage, and budget meter.
  */
 export default function AnalyticsPage() {
+  const { isAdmin } = useRole();
   // Fetch leads for stats
-  const { data: leads = [] } = useQuery({
+  const {
+    data: leads = [],
+    isError: leadsError,
+    refetch: refetchLeads,
+  } = useQuery({
     queryKey: ["leads"],
     queryFn: async () => {
       const supabase = createClient();
@@ -33,6 +39,7 @@ export default function AnalyticsPage() {
 
   // Fetch API usage
   const { data: usage } = useQuery({
+    enabled: isAdmin,
     queryKey: ["api-usage"],
     queryFn: async () => {
       const res = await fetch("/api/usage");
@@ -44,6 +51,7 @@ export default function AnalyticsPage() {
 
   // Pipeline observability metrics (funnel, cost, provider split)
   const { data: metrics } = useQuery({
+    enabled: isAdmin,
     queryKey: ["pipeline-metrics"],
     queryFn: async () => {
       const res = await fetch("/api/metrics");
@@ -55,6 +63,7 @@ export default function AnalyticsPage() {
 
   // Dead-letter queue health
   const { data: dlq } = useQuery({
+    enabled: isAdmin,
     queryKey: ["dlq-status"],
     queryFn: async () => {
       const res = await fetch("/api/dlq/status");
@@ -88,6 +97,15 @@ export default function AnalyticsPage() {
           Overview of your CRM performance and API usage
         </p>
       </div>
+
+      {leadsError && (
+        <div className="glass-card p-4 text-sm text-text-secondary flex items-center justify-between">
+          <span>Couldn&apos;t load lead statistics, so the numbers below may be wrong.</span>
+          <button onClick={() => refetchLeads()} className="btn-ghost text-xs">
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -136,6 +154,9 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
+      {/* Cost, quota and pipeline health are admin-only (engineering detail). */}
+      {isAdmin && (
+        <>
       {/* API Usage / FinOps Budget Meter */}
       <div className="glass-card p-6">
         <h2 className="text-sm font-semibold text-text-primary mb-4 flex items-center gap-2">
@@ -257,6 +278,8 @@ export default function AnalyticsPage() {
           </span>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

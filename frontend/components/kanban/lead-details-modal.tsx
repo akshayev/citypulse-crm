@@ -14,9 +14,16 @@ import { LeadTagsEditor } from "./lead-tags-editor";
 export function LeadDetailsModal() {
   const { leadDetailId, closeLeadDetail } = useKanbanStore();
   const dialogRef = useModalA11y<HTMLDivElement>(!!leadDetailId, closeLeadDetail);
-  const [tab, setTab] = useState<"details" | "activity">("details");
+  // Tab choice is remembered per lead, so every newly opened lead starts on Details.
+  const [tabState, setTabState] = useState<{
+    id: string | null;
+    tab: "details" | "activity";
+  }>({ id: null, tab: "details" });
+  const tab = tabState.id === leadDetailId ? tabState.tab : "details";
+  const setTab = (t: "details" | "activity") =>
+    setTabState({ id: leadDetailId, tab: t });
 
-  const { data: lead, isLoading } = useQuery({
+  const { data: lead, isLoading, isError } = useQuery({
     queryKey: ["lead-details", leadDetailId],
     queryFn: async () => {
       if (!leadDetailId) return null;
@@ -88,7 +95,9 @@ export function LeadDetailsModal() {
             <div className="spinner w-8 h-8" />
           </div>
         ) : !lead ? (
-          <div className="text-center text-text-muted p-8">Lead not found.</div>
+          <div className="text-center text-text-muted p-8">
+            {isError ? "Couldn't load this lead. Close and try again." : "Lead not found."}
+          </div>
         ) : (
           <div className="flex-1 overflow-y-auto pr-2">
             {/* Header */}
@@ -141,7 +150,18 @@ export function LeadDetailsModal() {
                     <Phone className="w-4 h-4 text-text-muted mt-0.5" />
                     <div>
                       <p className="text-xs text-text-muted mb-0.5">Phone</p>
-                      <p className="text-sm font-medium text-text-primary">{formatPhone(shop.phone)}</p>
+                      <p className="text-sm font-medium text-text-primary">
+                        {shop.phone ? (
+                          <a
+                            href={`tel:${shop.phone.replace(/[^\d+]/g, "")}`}
+                            className="hover:text-accent"
+                          >
+                            {formatPhone(shop.phone)}
+                          </a>
+                        ) : (
+                          formatPhone(shop.phone)
+                        )}
+                      </p>
                     </div>
                   </div>
                 )}

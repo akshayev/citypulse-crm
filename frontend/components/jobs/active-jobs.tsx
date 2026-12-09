@@ -7,6 +7,7 @@ import { createClient, createRealtimeClient } from "@/lib/supabase/client";
 import { formatDistanceToNow } from "date-fns";
 import { Loader2, CheckCircle2, XCircle, Activity, RotateCw } from "lucide-react";
 import { type PipelineRun, STAGE } from "@/lib/pipeline";
+import { useRole } from "@/lib/hooks/use-role";
 import { useKanbanStore } from "@/store/kanban-store";
 
 /**
@@ -18,6 +19,7 @@ import { useKanbanStore } from "@/store/kanban-store";
 export function ActiveJobs() {
   const queryClient = useQueryClient();
   const { setActiveRunId } = useKanbanStore();
+  const { isAdmin } = useRole();
   // Track runs we've already toasted so a completion fires exactly once.
   const toasted = useRef<Set<string>>(new Set());
   const seeded = useRef(false);
@@ -146,7 +148,7 @@ export function ActiveJobs() {
                     addSuffix: true,
                   })}
                 </span>
-                {!stage.active && run.city && run.niche && (
+                {isAdmin && !stage.active && run.city && run.niche && (
                   <button
                     onClick={() => rerun(run)}
                     disabled={rerunning}

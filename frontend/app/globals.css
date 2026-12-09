@@ -58,8 +58,8 @@
   /* Radius */
   --radius-sm: 6px;
   --radius-md: 10px;
-  --radius-lg: 16px;
-  --radius-xl: 24px;
+  --radius-card: 16px;
+  --radius-card-lg: 24px;
 
   /* Animations */
   --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
@@ -89,6 +89,9 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Component classes live in the components layer so Tailwind utilities (rounded-none,
+   w-8, bg opacity variants) can override them. Unlayered CSS would always win. */
+@layer components {
 /* =============================================================================
    GLASSMORPHISM UTILITIES
    ============================================================================= */
@@ -98,7 +101,7 @@ body {
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
   border: 1px solid var(--color-glass-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-glass);
   transition: all var(--transition-default);
 }
@@ -267,6 +270,7 @@ body {
 
 @keyframes spin {
   to { transform: rotate(360deg); }
+}
 }
 
 /* =============================================================================

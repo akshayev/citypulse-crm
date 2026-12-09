@@ -2,7 +2,7 @@
 
 export const dynamic = "force-dynamic";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
@@ -52,30 +52,46 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  // Sync initial URL search param to store
+  // On phones the sidebar overlays the content: start closed.
   useEffect(() => {
-    const q = searchParams.get("q");
-    if (q !== null && q !== searchQuery) {
-      setSearchQuery(q);
+    if (window.innerWidth < 768 && useKanbanStore.getState().sidebarOpen) {
+      useKanbanStore.getState().toggleSidebar();
     }
-  }, [searchParams, searchQuery, setSearchQuery]);
+  }, []);
 
-  // Sync store search query to URL (with debounce)
+  // URL → store: only when the URL's ?q changes from OUTSIDE (page load, back/forward).
+  // Values we wrote ourselves (writtenQ) are ignored, otherwise a slow router.replace
+  // would overwrite what the user has typed since (the "search undoes my typing" bug).
+  const urlQ = searchParams.get("q");
+  const writtenQ = useRef<string | null>(null);
+  const prevUrlQ = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (prevUrlQ.current === urlQ) return;
+    prevUrlQ.current = urlQ;
+    if (urlQ === writtenQ.current) return;
+    if (urlQ !== null && urlQ !== useKanbanStore.getState().searchQuery) {
+      setSearchQuery(urlQ);
+    }
+  }, [urlQ, setSearchQuery]);
+
+  // Store → URL (debounced).
   useEffect(() => {
     const timer = setTimeout(() => {
-      const currentQ = searchParams.get("q") || "";
+      const currentQ = new URLSearchParams(window.location.search).get("q") || "";
       if (searchQuery !== currentQ) {
-        const params = new URLSearchParams(searchParams.toString());
+        const params = new URLSearchParams(window.location.search);
         if (searchQuery) {
           params.set("q", searchQuery);
         } else {
           params.delete("q");
         }
-        router.replace(`${pathname}?${params.toString()}`);
+        writtenQ.current = searchQuery || null;
+        const qs = params.toString();
+        router.replace(qs ? `${pathname}?${qs}` : pathname);
       }
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchQuery, pathname, router, searchParams]);
+  }, [searchQuery, pathname, router]);
 
   async function handleLogout() {
     const supabase = createClient();
@@ -91,6 +107,11 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     { label: "Settings", icon: Settings, href: "/dashboard/settings" },
   ];
 
+  const isActive = (href: string) =>
+    href === "/dashboard" ? pathname === href : pathname.startsWith(href);
+  const pageTitle =
+    navItems.find((n) => isActive(n.href))?.label ?? "Dashboard";
+
   return (
     <div className="flex h-screen overflow-hidden">
       {/* Mobile Overlay */}
@@ -104,7 +125,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       {/* ====== SIDEBAR ====== */}
       <aside
         className={cn(
-          "fixed md:static inset-y-0 left-0 glass-card rounded-none border-r border-glass-border flex flex-col transition-all duration-300 shrink-0 z-30",
+          "fixed md:static inset-y-0 left-0 glass-card rounded-none border-0 border-r border-glass-border flex flex-col transition-all duration-300 shrink-0 z-30",
           sidebarOpen ? "translate-x-0 w-64" : "-translate-x-full md:translate-x-0 w-64 md:w-16"
         )}
       >
@@ -127,7 +148,17 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-text-secondary hover:bg-glass-hover hover:text-text-primary transition-all no-underline"
+              onClick={() => {
+                if (window.innerWidth < 768 && sidebarOpen) toggleSidebar();
+              }}
+              aria-current={isActive(item.href) ? "page" : undefined}
+              aria-label={item.label}
+              className={cn(
+                "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm hover:bg-glass-hover hover:text-text-primary transition-all no-underline",
+                isActive(item.href)
+                  ? "bg-accent/10 text-accent font-medium"
+                  : "text-text-secondary"
+              )}
             >
               <item.icon className="w-4 h-4 shrink-0" />
               {sidebarOpen && (
@@ -167,10 +198,12 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       {/* ====== MAIN CONTENT AREA ====== */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Topbar */}
-        <header className="h-14 glass-card rounded-none border-b border-glass-border flex items-center justify-between px-4 shrink-0 z-20">
+        <header className="h-14 glass-card rounded-none border-0 border-b border-glass-border flex items-center justify-between px-4 shrink-0 z-20">
           <div className="flex items-center gap-3">
             <button
               onClick={toggleSidebar}
+              aria-label={sidebarOpen ? "Close menu" : "Open menu"}
+              aria-expanded={sidebarOpen}
               className="p-1.5 rounded-lg hover:bg-glass-hover transition-colors"
             >
               {sidebarOpen ? (
@@ -182,23 +215,26 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             <div className="flex items-center gap-2">
               <Flame className="w-4 h-4 text-accent" />
               <span className="text-sm font-medium text-text-primary">
-                Pipeline
+                {pageTitle}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-muted" />
-              <input
-                type="text"
-                placeholder="Search leads..."
-                className="glass-input pl-9 pr-4 py-1.5 text-xs w-48"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
+          {pathname === "/dashboard" && (
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-muted" />
+                <input
+                  type="text"
+                  aria-label="Search leads"
+                  placeholder="Search leads..."
+                  className="glass-input pl-9 pr-4 py-1.5 text-xs w-36 sm:w-48"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
             </div>
-          </div>
+          )}
         </header>
 
         {/* Content */}

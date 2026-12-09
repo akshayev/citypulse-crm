@@ -16,7 +16,7 @@ interface SavedFilter {
 function parseTags(input: string): string[] {
   return input
     .split(",")
-    .map((t) => t.trim())
+    .map((t) => t.trim().toLowerCase())
     .filter(Boolean);
 }
 

@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
+import { useRole } from "@/lib/hooks/use-role";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import Link from "next/link";
@@ -19,8 +20,9 @@ interface DNCRecord {
 
 export default function SettingsPage() {
   const queryClient = useQueryClient();
+  const { isAdmin } = useRole();
 
-  const { data: dncList = [], isLoading } = useQuery<DNCRecord[]>({
+  const { data: dncList = [], isLoading, isError, refetch } = useQuery<DNCRecord[]>({
     queryKey: ["dnc_registry"],
     queryFn: async () => {
       const supabase = createClient();
@@ -37,8 +39,16 @@ export default function SettingsPage() {
   const deleteDNC = useMutation({
     mutationFn: async (id: string) => {
       const supabase = createClient();
-      const { error } = await supabase.from("dnc_registry").delete().eq("id", id);
+      const { data, error } = await supabase
+        .from("dnc_registry")
+        .delete()
+        .eq("id", id)
+        .select("id");
       if (error) throw error;
+      // RLS silently deletes 0 rows for non-admins: don't report success then.
+      if (!data || data.length === 0) {
+        throw new Error("Only admins can remove DNC entries.");
+      }
     },
     onSuccess: () => {
       toast.success("Removed from DNC list.");
@@ -90,6 +100,13 @@ export default function SettingsPage() {
           <div className="flex justify-center p-8">
             <div className="spinner w-8 h-8" />
           </div>
+        ) : isError ? (
+          <div className="text-center p-8 border border-dashed border-glass-border rounded-lg text-text-muted">
+            <p>Couldn&apos;t load the DNC list.</p>
+            <button onClick={() => refetch()} className="btn-ghost text-sm mt-3">
+              Retry
+            </button>
+          </div>
         ) : dncList.length === 0 ? (
           <div className="text-center p-8 border border-dashed border-glass-border rounded-lg text-text-muted">
             <Ban className="w-8 h-8 mx-auto mb-2 opacity-50" />
@@ -103,7 +120,9 @@ export default function SettingsPage() {
                   <th className="pb-3 px-4 font-medium">Domain / Phone</th>
                   <th className="pb-3 px-4 font-medium">Reason</th>
                   <th className="pb-3 px-4 font-medium">Blocked At</th>
-                  <th className="pb-3 px-4 text-right font-medium">Actions</th>
+                  {isAdmin && (
+                    <th className="pb-3 px-4 text-right font-medium">Actions</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-glass-border">
@@ -123,9 +142,19 @@ export default function SettingsPage() {
                     <td className="py-3 px-4 text-text-secondary">
                       {format(new Date(record.blocked_at), "MMM d, yyyy")}
                     </td>
+                    {isAdmin && (
                     <td className="py-3 px-4 text-right">
                       <button
-                        onClick={() => deleteDNC.mutate(record.id)}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              "Remove this entry from the Do-Not-Contact list? The business can be scraped and contacted again."
+                            )
+                          ) {
+                            deleteDNC.mutate(record.id);
+                          }
+                        }}
+                        aria-label="Remove from DNC"
                         disabled={deleteDNC.isPending}
                         className="p-1.5 text-text-muted hover:text-danger rounded transition-colors disabled:opacity-50"
                         title="Remove from DNC"
@@ -133,6 +162,7 @@ export default function SettingsPage() {
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

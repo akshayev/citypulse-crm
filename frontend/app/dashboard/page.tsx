@@ -12,6 +12,7 @@ import { BulkToolbar } from "@/components/kanban/bulk-toolbar";
 import { ExportButton } from "@/components/kanban/export-button";
 import { FiltersPanel } from "@/components/kanban/filters-panel";
 import { SortToggle } from "@/components/kanban/sort-toggle";
+import { useRole } from "@/lib/hooks/use-role";
 import { useKanbanStore } from "@/store/kanban-store";
 import { Plus } from "lucide-react";
 
@@ -21,11 +22,12 @@ import { Plus } from "lucide-react";
  */
 export default function DashboardPage() {
   const { openScrapeModal } = useKanbanStore();
+  const { isAdmin } = useRole();
 
   return (
     <div className="h-full flex flex-col">
       {/* Action Bar */}
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
           <h1 className="text-xl font-bold text-text-primary">
             Sales Pipeline
@@ -35,17 +37,19 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <SortToggle />
           <FiltersPanel />
           <ExportButton />
-          <button
-            onClick={openScrapeModal}
-            className="btn-primary flex items-center gap-2 text-sm"
-          >
-            <Plus className="w-4 h-4" />
-            New Scrape
-          </button>
+          {isAdmin && (
+            <button
+              onClick={openScrapeModal}
+              className="btn-primary flex items-center gap-2 text-sm"
+            >
+              <Plus className="w-4 h-4" />
+              New Scrape
+            </button>
+          )}
         </div>
       </div>
 

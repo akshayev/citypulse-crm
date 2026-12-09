@@ -27,6 +27,11 @@ export function ScrapeProgressOverlay() {
   const { data: run } = useQuery<PipelineRun | null>({
     queryKey: ["run", activeRunId],
     enabled: !!activeRunId,
+    // Polling fallback: realtime can be down, and the overlay must not hang on "Queued".
+    refetchInterval: (q) => {
+      const st = q.state.data?.status;
+      return st === "done" || st === "failed" ? false : 4000;
+    },
     queryFn: async () => {
       const supabase = createClient();
       // maybeSingle: the row may not be readable for a beat right after launch
@@ -190,7 +195,16 @@ export function ScrapeProgressOverlay() {
                 <CheckCircle2 className="w-4 h-4" />
                 {run?.gold_count ?? 0} leads scored
               </span>
-              <button onClick={close} className="btn-primary text-sm">
+              <button
+                onClick={() => {
+                  // Show the freshly scraped leads: newest first, no filters hiding them.
+                  const st = useKanbanStore.getState();
+                  st.resetFilters();
+                  st.setSortMode("newest");
+                  close();
+                }}
+                className="btn-primary text-sm"
+              >
                 View leads
               </button>
             </>

@@ -4,12 +4,12 @@ import { ArrowDownWideNarrow } from "lucide-react";
 import { useKanbanStore } from "@/store/kanban-store";
 
 const MODES = [
-  { id: "fifo", label: "FIFO", title: "Oldest first (first in, first out)" },
+  { id: "fifo", label: "Oldest", title: "Oldest first" },
   { id: "newest", label: "Newest", title: "Newest first" },
   { id: "hottest", label: "Hottest", title: "Highest heat score first" },
 ] as const;
 
-/** Segmented control for lead ordering (FIFO / Newest / Hottest). */
+/** Segmented control for lead ordering (Oldest / Newest / Hottest). */
 export function SortToggle() {
   const { sortMode, setSortMode } = useKanbanStore();
 

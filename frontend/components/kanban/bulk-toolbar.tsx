@@ -95,7 +95,7 @@ export function BulkToolbar() {
   }
 
   async function addTag() {
-    const tag = tagText.trim();
+    const tag = tagText.trim().toLowerCase();
     if (!tag) return;
     setTagText("");
     await applyToSelected((lead) => ({

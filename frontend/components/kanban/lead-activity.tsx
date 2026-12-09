@@ -29,7 +29,11 @@ export function LeadActivity({ leadId }: { leadId: string }) {
   const queryClient = useQueryClient();
   const [note, setNote] = useState("");
 
-  const { data: activity = [], isLoading } = useQuery<ActivityRow[]>({
+  const {
+    data: activity = [],
+    isLoading,
+    isError,
+  } = useQuery<ActivityRow[]>({
     queryKey: ["lead-activity", leadId],
     queryFn: async () => {
       const supabase = createClient();
@@ -96,6 +100,10 @@ export function LeadActivity({ leadId }: { leadId: string }) {
         <div className="flex justify-center py-8">
           <div className="spinner w-6 h-6" />
         </div>
+      ) : isError ? (
+        <p className="text-sm text-text-muted text-center py-8">
+          Couldn&apos;t load the activity. Close the lead and open it again.
+        </p>
       ) : activity.length === 0 ? (
         <p className="text-sm text-text-muted text-center py-8">
           No activity yet. Status changes and notes will appear here.

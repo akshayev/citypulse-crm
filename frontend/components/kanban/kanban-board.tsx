@@ -14,9 +14,10 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, keepPreviousData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Flame, Plus } from "lucide-react";
+import { useRole } from "@/lib/hooks/use-role";
 import { createClient, createRealtimeClient } from "@/lib/supabase/client";
 import { useKanbanStore } from "@/store/kanban-store";
 import { KanbanColumn } from "./kanban-column";
@@ -84,10 +85,17 @@ export function KanbanBoard() {
 
   // Pagination state
   const [limit, setLimit] = useState(50);
+  const { isAdmin } = useRole();
 
   // Fetch all leads (paginated globally), ordered per the chosen sort mode.
-  const { data: leads = [], isLoading } = useQuery<Lead[]>({
+  const {
+    data: leads = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery<Lead[]>({
     queryKey: ["leads", limit, sortMode],
+    placeholderData: keepPreviousData, // no full-board spinner on sort / load-more
     queryFn: async () => {
       const supabase = createClient();
       let query = supabase.from("crm_leads").select(`
@@ -97,7 +105,7 @@ export function KanbanBoard() {
           )
         `);
 
-      // FIFO = oldest first; Newest = newest first; Hottest = highest score first.
+      // Oldest = oldest first; Newest = newest first; Hottest = highest score first.
       if (sortMode === "hottest") {
         query = query
           .order("heat_score", { ascending: false })
@@ -270,6 +278,23 @@ export function KanbanBoard() {
     );
   }
 
+  // A failed load must not look like an empty pipeline.
+  if (isError && leads.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center h-64 text-center px-6">
+        <p className="text-sm font-medium text-text-primary">
+          Couldn&apos;t load your leads
+        </p>
+        <p className="text-xs text-text-muted mt-1">
+          Check your connection and try again.
+        </p>
+        <button onClick={() => refetch()} className="btn-primary text-sm mt-4">
+          Retry
+        </button>
+      </div>
+    );
+  }
+
   // First-run onboarding: no leads in the pipeline yet.
   if (!isLoading && leads.length === 0) {
     return (
@@ -278,25 +303,24 @@ export function KanbanBoard() {
           <Flame className="w-7 h-7 text-white" />
         </div>
         <h2 className="text-lg font-bold text-text-primary">
-          Your pipeline is empty — let&apos;s find some leads
+          {isAdmin
+            ? "Your pipeline is empty — let's find some leads"
+            : "No leads yet"}
         </h2>
         <p className="text-sm text-text-secondary mt-2 max-w-md">
-          Run a scrape for a city and niche. CityPulse pulls local businesses,
-          cleans them, and AI-scores each one so the hottest leads land in{" "}
-          <span className="text-text-primary font-medium">New Leads</span>{" "}
-          ready to work.
+          {isAdmin
+            ? "Run a scrape for a city and niche. CityPulse pulls local businesses, cleans them, and AI-scores each one so the hottest leads land in New Leads, ready to work."
+            : "Your admin runs the scrapes. New leads appear here automatically as soon as they are scored."}
         </p>
-        <button
-          onClick={openScrapeModal}
-          className="btn-primary flex items-center gap-2 text-sm mt-6"
-        >
-          <Plus className="w-4 h-4" />
-          Run your first scrape
-        </button>
-        <p className="text-xs text-text-muted mt-4">
-          Just exploring? Seed demo data with{" "}
-          <code className="px-1.5 py-0.5 rounded bg-glass-bg">make seed</code>.
-        </p>
+        {isAdmin && (
+          <button
+            onClick={openScrapeModal}
+            className="btn-primary flex items-center gap-2 text-sm mt-6"
+          >
+            <Plus className="w-4 h-4" />
+            Run your first scrape
+          </button>
+        )}
       </div>
     );
   }
@@ -363,7 +387,7 @@ export function KanbanBoard() {
           <button
             onClick={() => setLimit((l) => l + 50)}
             disabled={isLoading}
-            className="px-4 py-2 text-sm font-medium text-text-secondary bg-glass border border-glass-border hover:bg-glass-hover rounded-lg transition-colors flex items-center gap-2"
+            className="px-4 py-2 text-sm font-medium text-text-secondary bg-glass-bg border border-glass-border hover:bg-glass-hover rounded-lg transition-colors flex items-center gap-2"
           >
             {isLoading && <div className="spinner w-4 h-4 border-2" />}
             Load More Leads

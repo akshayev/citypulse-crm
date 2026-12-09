@@ -102,8 +102,8 @@ export const useKanbanStore = create<KanbanStore>((set) => ({
   searchQuery: "",
   setSearchQuery: (query) => set({ searchQuery: query }),
 
-  // Ordering — FIFO (oldest first) by default
-  sortMode: "fifo",
+  // Ordering — Newest first by default (new scrapes must be visible)
+  sortMode: "newest",
   setSortMode: (mode) => set({ sortMode: mode }),
 
   // Advanced filters
