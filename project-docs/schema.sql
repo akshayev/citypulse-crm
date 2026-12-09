@@ -268,3 +268,20 @@ REVOKE ALL ON FUNCTION increment_gemini_calls(integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION increment_gemini_calls(integer) TO authenticated, service_role;
 ALTER FUNCTION increment_gemini_calls(integer) SET search_path = public;
 ALTER FUNCTION increment_scraper_runs(integer) SET search_path = public;
+
+-- ==============================================================================
+-- Data API role grants (mirrors migration 20261209010000_grant_data_api_roles)
+-- ==============================================================================
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+
+GRANT ALL ON
+    cleaned_shops, crm_leads, daily_api_usage, dlq_tasks, dnc_registry,
+    lead_activity, pipeline_runs, raw_scrapes, saved_filters
+TO service_role;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+    cleaned_shops, crm_leads, daily_api_usage, dlq_tasks, dnc_registry,
+    lead_activity, pipeline_runs, raw_scrapes, saved_filters
+TO authenticated;
+
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated, service_role;
