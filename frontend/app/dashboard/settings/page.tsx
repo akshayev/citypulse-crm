@@ -6,7 +6,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import { Shield, Trash2, Ban } from "lucide-react";
+import Link from "next/link";
+import { Shield, Trash2, Ban, Lock } from "lucide-react";
 
 interface DNCRecord {
   id: string;
@@ -55,6 +56,23 @@ export default function SettingsPage() {
         <p className="text-sm text-text-secondary mt-0.5">
           Manage your account and CRM preferences
         </p>
+      </div>
+
+      <div className="glass-card p-6 border border-glass-border">
+        <div className="flex items-center gap-2 mb-2">
+          <Lock className="w-5 h-5 text-accent" />
+          <h2 className="text-lg font-bold text-text-primary">Password</h2>
+        </div>
+        <p className="text-sm text-text-muted mb-4">
+          Change the password you use to sign in to CityPulse.
+        </p>
+        <Link
+          href="/dashboard/account#change-password"
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-accent/10 text-accent hover:bg-accent/20 transition-colors"
+        >
+          <Lock className="w-4 h-4" />
+          Change password
+        </Link>
       </div>
 
       <div className="glass-card p-6 border border-glass-border">

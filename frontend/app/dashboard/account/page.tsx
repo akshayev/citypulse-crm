@@ -148,7 +148,7 @@ export default function AccountPage() {
       </form>
 
       {/* Password */}
-      <form onSubmit={savePassword} className="glass-card p-6 space-y-5">
+      <form id="change-password" onSubmit={savePassword} className="glass-card p-6 space-y-5 scroll-mt-6">
         <div className="flex items-center gap-2 text-text-primary font-semibold text-sm">
           <Lock className="w-4 h-4 text-accent" /> Change password
         </div>
