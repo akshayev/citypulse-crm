@@ -65,10 +65,10 @@ CityPulse CRM is a **data-engineering portfolio project** that demonstrates a co
 - 🔑 **Auth** — Supabase email/password with password reset, email confirmation, account page
 - 🚦 **Rate Limiting** — Per-route burst caps via SlowAPI
 - 🏥 **Health Probes** — Backend liveness (`/api/health`) + readiness (`/api/health/ready`); frontend `GET /api/health` reports whether Supabase is reachable (503 + hint when a free project was paused)
-- 🔁 **Keep-alive** — `.github/workflows/keepalive.yml` queries the DB every 2 days so a free Supabase project never pauses
+- 🔁 **Keep-alive / keep-warm** — `keepwarm.yml` pings the backend every 10 min (wakes Render's free instance and runs a DB query); `keepalive.yml` queries the DB directly every 2 days as a backstop, so free Supabase/Render never go idle
 - 🛡 **Admin-only scraping** — `/api/scrape` requires `app_metadata.role = admin`; quota RPCs are locked down to the right roles
 - 🔑 **Change password** — Settings → *Change password* (opens the Account password form)
-- 🌐 **Blocked-network mode** — `NEXT_PUBLIC_SUPABASE_PROXY=true` routes browser auth/data calls through the app for networks that block `*.supabase.co`
+- 🌐 **Blocked-network mode** — `NEXT_PUBLIC_SUPABASE_PROXY=true` routes browser auth/data calls through the app for networks that block `*.supabase.co` (Realtime still connects directly, because Vercel rewrites cannot carry WebSockets)
 - 🐛 **Error Tracking** — Sentry integration (opt-in, DSN-gated)
 - ♿ **Accessibility** — Modal focus traps, Escape key support, `prefers-reduced-motion`
 - 🐳 **Docker** — One-command `docker compose up` with seed data
@@ -264,10 +264,16 @@ citypulse-crm/
 │   ├── rls_policies.sql                # Row-Level Security policies
 │   └── RUNBOOK.md                      # Operational runbook (probes, Sentry, backups, key rotation)
 ├── supabase/migrations/                # Incremental SQL migrations (tracked by scripts/run_migrations.py)
-├── scripts/run_migrations.py           # Migration runner with --status and --baseline flags
+├── scripts/
+│   ├── run_migrations.py               # Migration runner with --status and --baseline flags
+│   ├── sync-vercel-env.sh              # Copy frontend/.env.local → Vercel env vars (dry run by default)
+│   ├── sync-render-env.sh              # Copy backend/.env → Render env vars + deploy (dry run by default)
+│   └── set-db-secret.sh                # Store the Supabase pooler URL as the GitHub secret SUPABASE_DB_URL
 ├── .github/workflows/
 │   ├── ci.yml                          # CI: lint, build, Black, pytest
-│   └── backup.yml                      # Daily pg_dump → artifact (02:00 UTC)
+│   ├── keepwarm.yml                    # Every 10 min: ping backend /api/health/ready + frontend /api/health
+│   ├── keepalive.yml                   # Every 2 days: direct DB query (needs SUPABASE_DB_URL)
+│   └── backup.yml                      # Daily pg_dump → artifact (currently DISABLED, see Backups)
 ├── docker-compose.yml                  # One-command local stack
 ├── Makefile                            # build, up, down, logs, seed, test
 └── pytest.ini
@@ -443,6 +449,24 @@ docker build -f backend/Dockerfile -t citypulse-backend .
 
 Required env vars: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `BACKEND_API_KEY`, `APP_ENV=production`
 
+With `APP_ENV=production` the interactive API docs (`/docs`, `/redoc`, `/openapi.json`) are disabled, and the backend refuses to start with a weak `BACKEND_API_KEY`.
+
+#### Render: update env vars from `backend/.env` with one command
+
+`scripts/sync-render-env.sh` copies the backend variables (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SERPAPI_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `GROQ_MODEL`, `BACKEND_API_KEY`, the two daily caps) from `backend/.env`, and sets `APP_ENV=production` and `CORS_ORIGINS` (default: the Vercel site; override with `CORS_ORIGINS=...`). Other variables on the service are left untouched. It refuses to run if `.env` still points at an old Supabase project or `BACKEND_API_KEY` is weak.
+
+```bash
+render login && render workspace set          # once; `render services` shows the srv-... id
+export RENDER_SERVICE_ID=srv-xxxxxxxx
+
+scripts/sync-render-env.sh                    # dry run: lists variable names only
+scripts/sync-render-env.sh --apply --deploy   # set variables, then trigger a deploy
+```
+
+Auth: uses `RENDER_API_KEY` if set (dashboard → Account Settings → API Keys); otherwise the session key that `render login` saved in `~/.render/cli.yaml`. If any variable fails the script stops and does not deploy. The frontend equivalent is `scripts/sync-vercel-env.sh` (`--apply --deploy`; needs `vercel link` first).
+
+After a deploy, confirm: `curl https://<backend>/api/health/ready` → `{"status":"ready","checks":{"db":true,...}}`, and that a request without `X-API-Key` returns 401.
+
 **Health check:** configure your platform to probe `GET /api/health/ready` with `failureThreshold ≥ 3`.
 
 ### Frontend (Vercel)
@@ -465,14 +489,23 @@ SUPABASE_DB_URL=postgresql://... python scripts/run_migrations.py
 SUPABASE_DB_URL=postgresql://... python scripts/run_migrations.py --baseline
 ```
 
-### Keep the free Supabase project alive
+### Keep the free tiers alive (Supabase + Render)
 
-Free projects pause after ~7 days idle and then lose their hostname (login shows "Failed to fetch"). `.github/workflows/keepalive.yml` runs a trivial query every 2 days using the `SUPABASE_DB_URL` repo secret (same secret as the backup job; **both jobs skip silently if it is unset**). Point an uptime monitor at the frontend's `GET /api/health`.
+Free Supabase projects pause after ~7 days idle and then lose their hostname (login shows "Can't reach the authentication server"). Free Render instances sleep after ~15 minutes idle, so the first request afterwards takes ~60 s.
+
+| Workflow | Schedule | What it does |
+|---|---|---|
+| `.github/workflows/keepwarm.yml` | every 10 min | `GET /api/health/ready` on the backend (wakes Render; the probe runs a real DB query, so it also counts as Supabase activity) and `GET /api/health` on the frontend. Needs no secrets. |
+| `.github/workflows/keepalive.yml` | every 2 days | Direct `select … from crm_leads` using the `SUPABASE_DB_URL` repo secret. **Fails loudly if the secret is missing.** |
+
+Setup: run `scripts/set-db-secret.sh` once (it asks for the Session-pooler string from Supabase → Connect and your DB password, URL-encodes the password and stores the secret; nothing is echoed). Test with `gh workflow run keepalive.yml` / `gh workflow run keepwarm.yml`.
+
+Caveats: GitHub can delay scheduled runs by several minutes under load, and it disables scheduled workflows on a repo with no commits for 60 days (re-enable them in the Actions tab). If you change the backend/frontend URLs, update them in `keepwarm.yml`.
 
 ### Backups
 
-- **Primary:** Supabase PITR (enable in dashboard → Database → Backups)
-- **Secondary:** Automated daily `pg_dump` via GitHub Actions (`.github/workflows/backup.yml`), retained 14 days as build artifacts. Requires `SUPABASE_DB_URL` repo secret.
+- **Primary:** Supabase backups / PITR (dashboard → Database → Backups).
+- **Secondary (currently disabled):** `.github/workflows/backup.yml` runs a daily `pg_dump` and uploads it as a workflow artifact. **On a public repository those artifacts are downloadable by any GitHub user, and the dump contains the whole database including `auth.users`** — so the workflow is switched off (`gh workflow disable backup.yml`). Only re-enable it (`gh workflow enable backup.yml`) if the repo is private or the dump is encrypted before upload.
 
 For full operational guidance, see the [Ops Runbook](project-docs/RUNBOOK.md).
 
@@ -498,6 +531,8 @@ For full operational guidance, see the [Ops Runbook](project-docs/RUNBOOK.md).
 |---|---|
 | Login/signup: *"Can't reach the authentication server"* (was "Failed to fetch") | **1)** Supabase project paused/deleted → restore it in the dashboard or follow [`docs/NEW_SUPABASE_SETUP.md`](docs/NEW_SUPABASE_SETUP.md); check `GET /api/health`. **2)** Your network/ISP blocks `*.supabase.co` → set `NEXT_PUBLIC_SUPABASE_PROXY=true` in `frontend/.env.local` and restart `npm run dev`. |
 | Backend: `permission denied for table …` (code `42501`) on a new Supabase project | Newer projects don't auto-grant API roles. Re-run `project-docs/schema.sql` or apply `supabase/migrations/20261209010000_grant_data_api_roles.sql`. |
+| Dashboard banner *"Reconnecting… live updates paused (refreshing periodically)"* that never goes away | Realtime WebSocket can't connect. In proxy mode it must go straight to Supabase (fixed in `createRealtimeClient`); if it persists your network blocks `supabase.co` WebSockets — the board still refreshes every 8 s. Check the console and that `crm_leads` is in the `supabase_realtime` publication. |
+| First request to the backend takes ~60 s | Render free instance was asleep. `keepwarm.yml` pings it every 10 min; check the workflow is enabled and running (Actions tab). |
 | Signup / password-reset email: *"rate limit exceeded"* | Free built-in mailer limit. Wait, set up custom SMTP, or create/reset the user from the Supabase dashboard. |
 | Pitch generation shows an error | The LLM call failed (quota/key/model). Check `GEMINI_API_KEY` / `GROQ_API_KEY`; Groq's old default `llama-3.3-70b-versatile` was retired — use `openai/gpt-oss-120b`. |
 | `run_migrations.py` can't connect to local Postgres | It forces TLS unless the URL has `sslmode=`; use `?sslmode=disable` locally. |
@@ -547,6 +582,8 @@ See [`AUDIT_REPORT.md`](AUDIT_REPORT.md) for the full production-readiness audit
 - [x] Ops — frontend `/api/health`, Supabase keep-alive workflow, new-project setup guide, env examples, Data API grants
 - [x] Dependencies — Next.js 16.5.1, `npm audit` clean (0 vulnerabilities)
 - [x] Access — Settings → Change password; optional same-origin Supabase proxy for blocked networks
+- [x] Deploy tooling — `scripts/sync-render-env.sh`, `scripts/sync-vercel-env.sh`, `scripts/set-db-secret.sh`; API docs disabled in production
+- [x] Uptime — `keepwarm.yml` (10-min ping of backend + frontend), `keepalive.yml` fails loudly without its secret; Realtime connects directly in proxy mode; public-repo backup workflow disabled
 
 ### 🗺️ Future Roadmap
 - [ ] Orchestration — replace FastAPI BackgroundTasks with Prefect (scheduling, backfill, retries, run UI)

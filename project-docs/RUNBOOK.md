@@ -47,14 +47,16 @@ Point-in-time recovery is the first line of defence. **Manual step (requires acc
 - Supabase Dashboard → Project → **Database → Backups → Point in Time Recovery** → enable (paid tier).
 - Confirm the retention window meets your RPO (e.g. 7 days).
 
-### b) Logical `pg_dump` snapshots (secondary — automated)
-`.github/workflows/backup.yml` runs a daily `pg_dump` and uploads it as a build artifact. **Requires a repo secret:**
+### b) Logical `pg_dump` snapshots (secondary — currently DISABLED)
+`.github/workflows/backup.yml` runs a daily `pg_dump` and uploads it as a build artifact. **It is switched off** (`gh workflow disable backup.yml`) because this repo is public: workflow artifacts of a public repo are downloadable by any GitHub user and the dump contains the whole database (including `auth.users`). Re-enable (`gh workflow enable backup.yml`) only if the repo is private or the dump is encrypted before upload. **Requires a repo secret:**
 - `SUPABASE_DB_URL` — the session-pooler connection string (`postgresql://postgres.<ref>:<pw>@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres`).
 The workflow is a no-op (skips) if the secret is absent, so forks don't fail.
 
 ### c) Keep the free Supabase project from pausing
 Free-tier projects are **paused after ~7 days of inactivity**; a paused project loses its hostname, so login/signup fail with "Failed to fetch" (the app now shows a clear message, and `GET /api/health` on the frontend reports `supabase: unreachable`).
-- `.github/workflows/keepalive.yml` runs a trivial query every 2 days using the `SUPABASE_DB_URL` secret. **The secret must be set or the job (and the daily backup) silently skip.**
+- `.github/workflows/keepwarm.yml` pings the backend `/api/health/ready` (runs a DB query) and the frontend `/api/health` every 10 minutes — this keeps Render's free instance awake and counts as Supabase activity. No secrets needed.
+- `.github/workflows/keepalive.yml` runs a direct query every 2 days using the `SUPABASE_DB_URL` secret (set it with `scripts/set-db-secret.sh`). **It fails (and GitHub emails you) if the secret is missing.**
+- GitHub disables scheduled workflows after 60 days without repo commits — re-enable them in the Actions tab if that happens.
 - If it already paused: Supabase Dashboard → project → **Restore project** (restorable for a limited window; after that only a backup download remains).
 - Point an uptime monitor (e.g. UptimeRobot free) at `https://<frontend>/api/health` to be alerted.
 
