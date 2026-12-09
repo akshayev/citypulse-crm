@@ -46,6 +46,10 @@ export interface Lead {
     city: string | null;
     rating: number | null;
     review_count: number;
+    niche?: string | null;
+    thumbnail_url?: string | null;
+    serpapi_thumbnail?: string | null;
+    data_cid?: string | null;
   } | null;
 }
 
@@ -101,7 +105,8 @@ export function KanbanBoard() {
       let query = supabase.from("crm_leads").select(`
           *,
           cleaned_shops (
-            shop_name, phone, website, address, city, rating, review_count
+            shop_name, phone, website, address, city, rating, review_count,
+            niche, thumbnail_url, serpapi_thumbnail, data_cid
           )
         `);
 

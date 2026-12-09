@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { createClient, createRealtimeClient } from "@/lib/supabase/client";
 import { formatDistanceToNow } from "date-fns";
 import { Loader2, CheckCircle2, XCircle, Activity, RotateCw } from "lucide-react";
-import { type PipelineRun, STAGE } from "@/lib/pipeline";
+import { type PipelineRun, STAGE, runReportParts } from "@/lib/pipeline";
 import { useRole } from "@/lib/hooks/use-role";
 import { useKanbanStore } from "@/store/kanban-store";
 
@@ -32,7 +32,11 @@ export function ActiveJobs() {
       const res = await fetch("/api/scrape", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ city: run.city, niche: run.niche }),
+        body: JSON.stringify({
+          city: run.city,
+          niche: run.niche,
+          target: run.target_count ?? 20,
+        }),
       });
       const body = await res.json().catch(() => null);
       if (!res.ok) {
@@ -97,11 +101,9 @@ export function ActiveJobs() {
       ) {
         toasted.current.add(r.id);
         if (r.status === "done") {
-          toast.success(
-            `${r.gold_count} new lead${r.gold_count === 1 ? "" : "s"} — ${
-              r.niche || "—"
-            } in ${r.city || "—"}`
-          );
+          toast.success(`${r.niche || "—"} in ${r.city || "—"}: ${runReportParts(r).join(" · ")}`, {
+            description: r.message || undefined,
+          });
         } else {
           toast.error(`Scrape failed — ${r.niche || "—"} in ${r.city || "—"}`);
         }
@@ -163,6 +165,15 @@ export function ActiveJobs() {
                 )}
               </div>
             </div>
+            {!stage.active && run.status === "done" && (
+              <p className="mt-1 text-[11px] text-text-muted" data-testid="run-report">
+                {runReportParts(run).join(" · ")}
+                {run.areas_used && run.areas_used.length > 0 && (
+                  <> · areas: {run.areas_used.join(", ")}</>
+                )}
+                {run.message && <span className="block text-text-secondary">{run.message}</span>}
+              </p>
+            )}
             {/* Thin stage progress bar */}
             <div className="h-1 mt-1.5 rounded-full bg-glass-border/40 overflow-hidden">
               <div

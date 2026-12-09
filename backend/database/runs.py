@@ -11,12 +11,14 @@ from datetime import datetime, timezone
 from backend.database.supabase_client import get_supabase_client
 
 
-async def create_run(city: str, niche: str) -> str | None:
+async def create_run(city: str, niche: str, target: int = 20) -> str | None:
     """Create a 'queued' run row; returns its id (or None if it couldn't be created)."""
     db = get_supabase_client()
     result = await asyncio.to_thread(
         db.table("pipeline_runs")
-        .insert({"city": city, "niche": niche, "status": "queued"})
+        .insert(
+            {"city": city, "niche": niche, "status": "queued", "target_count": target}
+        )
         .execute
     )
     if result.data:

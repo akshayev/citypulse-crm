@@ -31,6 +31,12 @@ class CleanedShop(BaseModel):
     is_active: bool = True
     raw_scrape_id: str | None = None
     lat_lng: str | None = None
+    thumbnail_url: str | None = None
+    serpapi_thumbnail: str | None = None
+    data_cid: str | None = None
+    website_domain: str | None = None
+    google_types: list[str] | None = None
+    first_seen_run_id: str | None = None
 
     @field_validator("shop_name")
     @classmethod

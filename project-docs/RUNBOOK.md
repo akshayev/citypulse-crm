@@ -84,7 +84,30 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
 
 ---
 
-## 5. Common incidents
+## 5. Smart scraping (Phase 1)
+
+- **New-only runs.** The admin picks 10/20/40/60 *new* leads. A run continues from
+  `scrape_cursors` (per city + niche + area), skips businesses already in the CRM,
+  rejected (`lost`), on the DNC list (phone, domain or `place_id`) or duplicates
+  (same phone/domain), and holds *possible* duplicates (≥ 80 % name similarity,
+  ≤ 75 m apart) in `duplicate_candidates` for **Settings → Review duplicates**.
+- **Backlog.** New businesses a page brought beyond the target are saved in the
+  base cursor's `backlog` and used first by the next run, at no search cost.
+- **Areas.** When "{niche} in {city}" is used up (~120 results), the run moves to
+  `city_areas` ("{niche} in {area}, {city}"), suggested once by Groq/Gemini.
+  Fix a bad list by editing / deleting rows in `city_areas` (`source='manual'`).
+- **SerpApi budget.** Every page reserves one search via `reserve_serpapi_search`
+  against `MAX_SERPAPI_SEARCHES_PER_MONTH` (default 250 = free plan); usage is in
+  `daily_api_usage.serpapi_searches` and shown in the scrape form. A run stops
+  cleanly when the month is used up. Raise the env var if you upgrade the plan.
+- **Start a city over.** Exhausted cursors restart after
+  `SCRAPE_CURSOR_RESET_DAYS` (default 30). To force it now:
+  `delete from scrape_cursors where city_norm = 'kochi' and niche = 'salons';`
+- **Run report.** `pipeline_runs` has `new_count`, `existing_count`,
+  `rejected_count`, `dnc_count`, `duplicate_count`, `possible_duplicate_count`,
+  `searches_used`, `areas_used`, `exhausted` and a plain `message`.
+
+## 6. Common incidents
 
 | Symptom | First checks | Likely fix |
 |---------|--------------|-----------|

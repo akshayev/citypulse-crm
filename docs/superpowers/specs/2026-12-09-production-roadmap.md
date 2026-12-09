@@ -156,4 +156,5 @@ The response also includes `serpapi_pagination.next`. Today the scraper fetches 
 | Phase | Status |
 |---|---|
 | 0 Stabilise | done (75860bb) |
-| 1–9 | not started |
+| 1 Smart scraping, duplicates + photos | done — see `2026-12-10-phase1-smart-scraping-design.md` (photos link to Google's URL, no storage copy) |
+| 2–9 | not started |

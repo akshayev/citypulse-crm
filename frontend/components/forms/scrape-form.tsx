@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { X, Search, Loader2 } from "lucide-react";
 import { useKanbanStore } from "@/store/kanban-store";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useModalA11y } from "@/lib/hooks/use-modal-a11y";
 
@@ -36,10 +36,19 @@ const NICHES = [
   "car wash",
 ] as const;
 
+const TARGETS = ["10", "20", "40", "60"] as const;
+
 const scrapeSchema = z.object({
-  city: z.string().min(1, "City is required"),
+  city: z.string().trim().min(1, "City is required"),
   niche: z.enum(NICHES, { message: "Please select a niche" }),
+  target: z.enum(TARGETS),
 });
+
+/** SerpApi pages a run may use for a target (mirrors backend max_pages_for). */
+const maxSearchesFor = (target: number) =>
+  Math.max(1, Math.min(Math.ceil(target / 20) * 2, 8));
+
+type Usage = { serpapi_month_used?: number; serpapi_month_limit?: number };
 
 type ScrapeFormData = z.infer<typeof scrapeSchema>;
 
@@ -53,10 +62,28 @@ export function ScrapeForm() {
     register,
     handleSubmit,
     reset,
+    control,
     formState: { errors },
   } = useForm<ScrapeFormData>({
     resolver: zodResolver(scrapeSchema),
+    defaultValues: { target: "20" },
   });
+
+  // Monthly SerpApi budget (each Google Maps page = 1 search).
+  const { data: usage } = useQuery<Usage>({
+    queryKey: ["api-usage"],
+    enabled: scrapeModalOpen,
+    queryFn: async () => {
+      const res = await fetch("/api/usage");
+      if (!res.ok) throw new Error("usage unavailable");
+      return res.json();
+    },
+  });
+  const searchLimit = usage?.serpapi_month_limit;
+  const searchesLeft =
+    searchLimit != null ? Math.max(0, searchLimit - (usage?.serpapi_month_used ?? 0)) : null;
+  const target = Number(useWatch({ control, name: "target" }) || 20);
+  const noSearchesLeft = searchesLeft === 0;
 
   const handleClose = useCallback(() => {
     closeScrapeModal();
@@ -74,7 +101,7 @@ export function ScrapeForm() {
       const response = await fetch("/api/scrape", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        body: JSON.stringify({ ...data, target: Number(data.target) }),
       });
 
       const body = await response.json();
@@ -85,6 +112,7 @@ export function ScrapeForm() {
         // Hand off to the full-screen progress overlay: track the new run and
         // close the form (the pipeline keeps running server-side regardless).
         queryClient.invalidateQueries({ queryKey: ["pipeline_runs"] });
+        queryClient.invalidateQueries({ queryKey: ["api-usage"] });
         if (body.run_id) setActiveRunId(body.run_id);
         handleClose();
         return;
@@ -185,6 +213,47 @@ export function ScrapeForm() {
             )}
           </div>
 
+          {/* How many new leads */}
+          <div>
+            <label
+              htmlFor="scrape-target"
+              className="block text-sm font-medium text-text-secondary mb-1.5"
+            >
+              New leads wanted
+            </label>
+            <select
+              id="scrape-target"
+              className="glass-input w-full px-4 py-2.5 text-sm appearance-none"
+              {...register("target")}
+            >
+              {TARGETS.map((t) => (
+                <option key={t} value={t} className="bg-background">
+                  {t} new businesses
+                </option>
+              ))}
+            </select>
+            <p className="text-text-muted text-xs mt-1.5">
+              Only businesses not already in the CRM, rejected or on the DNC list
+              are added. Each run continues where the last one stopped.
+            </p>
+          </div>
+
+          {/* SerpApi budget */}
+          <p
+            data-testid="serpapi-budget"
+            className={`text-xs rounded-lg px-3 py-2 ${
+              noSearchesLeft
+                ? "bg-danger/10 border border-danger/20 text-danger"
+                : "bg-glass-bg border border-glass-border text-text-secondary"
+            }`}
+          >
+            {searchesLeft == null
+              ? `This run uses up to ${maxSearchesFor(target)} Google Maps searches.`
+              : noSearchesLeft
+                ? `No Google Maps searches left this month (${searchLimit} used). The budget resets on the 1st.`
+                : `${searchesLeft} of ${searchLimit} Google Maps searches left this month · this run uses up to ${maxSearchesFor(target)}.`}
+          </p>
+
           {/* Result Message */}
           {result && (
             <div
@@ -201,7 +270,7 @@ export function ScrapeForm() {
           {/* Submit */}
           <button
             type="submit"
-            disabled={isLoading}
+            disabled={isLoading || noSearchesLeft}
             className="btn-primary w-full flex items-center justify-center gap-2 text-sm"
           >
             {isLoading ? (

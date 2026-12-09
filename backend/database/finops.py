@@ -13,6 +13,7 @@ from typing import Any
 from fastapi import HTTPException
 from backend.database.supabase_client import get_supabase_client
 from backend.config import settings
+from backend.database.scrape_state import get_serpapi_month_usage
 
 logger = logging.getLogger(__name__)
 
@@ -209,20 +210,21 @@ async def get_daily_usage() -> dict:
         db.table("daily_api_usage").select("*").eq("date", today).execute
     )
 
-    if not result.data:
-        return {
-            "date": today,
-            "gemini_calls": 0,
-            "scraper_runs": 0,
-            "gemini_limit": settings.max_gemini_calls_per_day,
-            "scraper_limit": settings.max_scraper_runs_per_day,
-        }
+    data = result.data[0] if result.data else {}
 
-    data = result.data[0]
+    try:
+        serpapi_month_used = await get_serpapi_month_usage()
+    except Exception as e:  # noqa: BLE001 — usage meter must not fail the page
+        logger.warning(f"Could not read SerpApi monthly usage: {e}")
+        serpapi_month_used = 0
+
     return {
         "date": today,
         "gemini_calls": data.get("gemini_calls", 0),
         "scraper_runs": data.get("scraper_runs", 0),
+        "serpapi_searches": data.get("serpapi_searches", 0),
         "gemini_limit": settings.max_gemini_calls_per_day,
         "scraper_limit": settings.max_scraper_runs_per_day,
+        "serpapi_month_used": serpapi_month_used,
+        "serpapi_month_limit": settings.max_serpapi_searches_per_month,
     }

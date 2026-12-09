@@ -9,46 +9,24 @@ Python logic that:
 4. Inserts safe data into cleaned_shops (Silver layer)
 """
 
-import re
 import logging
 from pydantic import ValidationError
 from backend.database.supabase_client import get_supabase_client
 from backend.database.dlq import push_to_dlq
 from backend.ai_pipeline.contracts import CleanedShop
+from backend.scraper.normalize import extract_domain, item_types, normalize_phone
 
 logger = logging.getLogger(__name__)
 
 
-def _normalize_phone(phone: str | None) -> str | None:
-    """Strip special characters and validate 10-digit phone numbers."""
-    if not phone:
-        return None
-    # Remove all non-digit characters
-    digits = re.sub(r"\D", "", phone)
-    # Handle country codes (strip leading 1 for US/Canada, 91 for India)
-    if len(digits) == 11 and digits.startswith("1"):
-        digits = digits[1:]
-    elif len(digits) == 12 and digits.startswith("91"):
-        digits = digits[2:]
-    # Validate 10-digit length
-    if len(digits) == 10:
-        return digits
-    return phone  # Return original if can't normalize
+# Shared with the scraper's pre-filter so both compare the same values.
+_normalize_phone = normalize_phone
+_extract_domain = extract_domain
 
 
-def _extract_domain(website: str | None) -> str | None:
-    """Extract the domain from a full URL."""
-    if not website:
-        return None
-    # Remove protocol and www
-    domain = re.sub(r"^https?://", "", website)
-    domain = re.sub(r"^www\.", "", domain)
-    # Remove path
-    domain = domain.split("/")[0]
-    return domain.lower().strip()
-
-
-async def _check_dnc(phone: str | None, website: str | None) -> bool:
+async def _check_dnc(
+    phone: str | None, website: str | None, place_id: str | None = None
+) -> bool:
     """
     Check if a lead matches any entry in the DNC registry.
     Returns True if the lead should be BLOCKED (is on DNC list).
@@ -56,6 +34,14 @@ async def _check_dnc(phone: str | None, website: str | None) -> bool:
     """
     db = get_supabase_client()
     import asyncio
+
+    if place_id:
+        result = await asyncio.to_thread(
+            db.table("dnc_registry").select("id").eq("place_id", place_id).execute
+        )
+        if result.data:
+            logger.info(f"DNC BLOCK: place_id {place_id} is on blocklist")
+            return True
 
     if phone:
         normalized = _normalize_phone(phone)
@@ -84,7 +70,7 @@ async def _check_dnc(phone: str | None, website: str | None) -> bool:
 
 
 async def clean_raw_scrape(
-    scrape_id: str, *, push_to_dlq_on_error: bool = True
+    scrape_id: str, *, run_id: str | None = None, push_to_dlq_on_error: bool = True
 ) -> dict:
     """
     Process a Bronze layer raw scrape into Silver layer cleaned_shops.
@@ -144,7 +130,7 @@ async def clean_raw_scrape(
                 lng = gps.get("longitude")
 
                 # DNC cross-check (spec: 03-Security)
-                is_blocked = await _check_dnc(phone, website)
+                is_blocked = await _check_dnc(phone, website, str(place_id))
                 if is_blocked:
                     blocked_count += 1
                     continue
@@ -165,7 +151,16 @@ async def clean_raw_scrape(
                     "review_count": int(review_count) if review_count else 0,
                     "is_active": True,
                     "raw_scrape_id": scrape_id,
+                    "thumbnail_url": item.get("thumbnail"),
+                    "serpapi_thumbnail": item.get("serpapi_thumbnail"),
+                    "data_cid": (
+                        str(item["data_cid"]) if item.get("data_cid") else None
+                    ),
+                    "website_domain": extract_domain(website),
+                    "google_types": item_types(item),
                 }
+                if run_id:
+                    shop_data["first_seen_run_id"] = run_id
 
                 # Add lat_lng as PostgreSQL POINT if available
                 if lat and lng:

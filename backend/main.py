@@ -11,6 +11,8 @@ import asyncio
 import hmac
 import logging
 import time
+import uuid
+from typing import Literal
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, BackgroundTasks, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -55,7 +57,7 @@ logger = logging.getLogger(__name__)
 _PIPELINE_CONCURRENCY = 3  # max simultaneous full pipelines
 _PIPELINE_SEMAPHORE = asyncio.Semaphore(_PIPELINE_CONCURRENCY)
 _active_runs: set[str] = set()  # run_ids currently executing (for graceful shutdown)
-_SCRAPE_TIMEOUT = 180  # seconds
+_SCRAPE_TIMEOUT = 300  # seconds (up to 8 SerpApi pages + a one-off area lookup)
 _CLEAN_TIMEOUT = 180
 _SCORE_TIMEOUT = 900  # batch scoring can be large (parallel chunks)
 
@@ -290,6 +292,13 @@ class ScrapeRequest(BaseModel):
         description="Target city for scraping",
     )
     niche: NicheEnum = Field(..., description="Business niche to search")
+    target: Literal[10, 20, 40, 60] = Field(
+        20, description="How many NEW businesses this run should bring"
+    )
+
+
+class DuplicateReviewRequest(BaseModel):
+    reviewed_by: uuid.UUID | None = None
 
 
 class ScrapeResponse(BaseModel):
@@ -396,12 +405,13 @@ async def trigger_scrape(
 
     # Create a run row so the UI can show live job status, then launch the
     # pipeline in the background.
-    run_id = await create_run(body.city, body.niche.value)
+    run_id = await create_run(body.city, body.niche.value, body.target)
     background_tasks.add_task(
         _run_full_pipeline,
         city=body.city,
         niche=body.niche.value,
         run_id=run_id,
+        target=body.target,
     )
 
     return ScrapeResponse(
@@ -412,7 +422,49 @@ async def trigger_scrape(
     )
 
 
-async def _run_full_pipeline(city: str, niche: str, run_id: str | None = None):
+# Run-report fields returned by scrape_google_maps and stored on pipeline_runs.
+_REPORT_FIELDS = (
+    "new_count",
+    "existing_count",
+    "rejected_count",
+    "dnc_count",
+    "duplicate_count",
+    "possible_duplicate_count",
+    "searches_used",
+    "areas_used",
+    "exhausted",
+)
+
+
+def _run_message(result: dict, city: str, niche: str) -> str | None:
+    """Plain-language note for the run (why it brought fewer than asked for)."""
+    new = result.get("new_count", 0)
+    target = result.get("target", 0)
+    if result.get("budget_exhausted"):
+        return (
+            f"Monthly SerpApi search budget is used up — found {new} of {target} "
+            "new businesses. It resets on the 1st."
+        )
+    if result.get("exhausted"):
+        if new == 0:
+            return (
+                f"No new businesses left for '{niche}' in '{city}' (all areas "
+                "checked). Try another niche or a nearby city."
+            )
+        return f"All areas of '{city}' checked — only {new} new businesses left."
+    if new == 0:
+        return (
+            f"No new businesses this run for '{niche}' in '{city}' — everything "
+            "found was already in the CRM. Run again to search further."
+        )
+    if new < target:
+        return f"Found {new} of {target} new businesses (page limit for one run)."
+    return None
+
+
+async def _run_full_pipeline(
+    city: str, niche: str, run_id: str | None = None, target: int = 20
+):
     """
     Execute the full Medallion pipeline, updating the run row at each stage:
     1. Bronze: Scrape → raw_scrapes
@@ -429,8 +481,24 @@ async def _run_full_pipeline(city: str, niche: str, run_id: str | None = None):
         # Step 1: Bronze — Scrape
         await update_run(run_id, status="bronze")
         scrape_result = await asyncio.wait_for(
-            scrape_google_maps(city=city, niche=niche), timeout=_SCRAPE_TIMEOUT
+            scrape_google_maps(city=city, niche=niche, target=target, run_id=run_id),
+            timeout=_SCRAPE_TIMEOUT,
         )
+        report = {k: scrape_result[k] for k in _REPORT_FIELDS if k in scrape_result}
+        message = _run_message(scrape_result, city, niche)
+
+        if scrape_result.get("status") == "no_new":
+            # Not a failure: everything found is already known / blocked.
+            await update_run(
+                run_id,
+                **report,
+                bronze_count=0,
+                message=message,
+                status="done",
+                finished_at=_now(),
+            )
+            logger.info(f"Pipeline done with no new businesses: {niche} in {city}")
+            return
 
         if scrape_result.get("status") != "success":
             logger.error(f"Pipeline aborted at Bronze: {scrape_result}")
@@ -454,10 +522,15 @@ async def _run_full_pipeline(city: str, niche: str, run_id: str | None = None):
 
         # Step 2: Silver — Clean
         await update_run(
-            run_id, bronze_count=scrape_result.get("count", 0), status="silver"
+            run_id,
+            **report,
+            message=message,
+            bronze_count=scrape_result.get("count", 0),
+            status="silver",
         )
         clean_result = await asyncio.wait_for(
-            clean_raw_scrape(scrape_id=scrape_id), timeout=_CLEAN_TIMEOUT
+            clean_raw_scrape(scrape_id=scrape_id, run_id=run_id),
+            timeout=_CLEAN_TIMEOUT,
         )
         clean_result = clean_result or {}
 
@@ -518,6 +591,91 @@ async def _run_full_pipeline(city: str, niche: str, run_id: str | None = None):
         if run_id:
             _active_runs.discard(run_id)
         _PIPELINE_SEMAPHORE.release()
+
+
+@app.post(
+    "/api/duplicates/{candidate_id}/{action}", dependencies=[Depends(verify_api_key)]
+)
+@limiter.limit(_score_rate_limit)
+async def review_duplicate(
+    request: Request,
+    candidate_id: uuid.UUID,
+    action: Literal["keep", "discard"],
+    body: DuplicateReviewRequest | None = None,
+):
+    """Admin review of a possible duplicate held back by the scraper.
+
+    keep: it is a different business → run it through Silver + Gold as a lead.
+    discard: it is the same business → never offer it again.
+    (The Next.js route checks the caller is an admin before proxying here.)
+    """
+    db = get_supabase_client()
+    found = await asyncio.to_thread(
+        db.table("duplicate_candidates")
+        .select("*")
+        .eq("id", str(candidate_id))
+        .limit(1)
+        .execute
+    )
+    if not found.data:
+        raise HTTPException(status_code=404, detail="Duplicate candidate not found")
+    cand = found.data[0]
+    if cand["status"] != "pending":
+        raise HTTPException(
+            status_code=409, detail=f"Already reviewed ({cand['status']})"
+        )
+
+    review = {
+        "status": "kept" if action == "keep" else "discarded",
+        "reviewed_at": _now(),
+    }
+    if body and body.reviewed_by:
+        review["reviewed_by"] = str(body.reviewed_by)
+
+    if action == "discard":
+        await asyncio.to_thread(
+            db.table("duplicate_candidates")
+            .update(review)
+            .eq("id", str(candidate_id))
+            .execute
+        )
+        return {"status": "discarded", "place_id": cand["place_id"]}
+
+    # keep: Bronze row with just this business, then the normal Silver + Gold.
+    raw = await asyncio.to_thread(
+        db.table("raw_scrapes")
+        .insert(
+            {
+                "raw_data": {
+                    "local_results": [cand["item"]],
+                    "source": "duplicate_review",
+                },
+                "city": cand.get("city"),
+                "niche": cand.get("niche"),
+                "source": "duplicate_review",
+            }
+        )
+        .execute
+    )
+    scrape_id = raw.data[0]["id"]
+    clean = await clean_raw_scrape(scrape_id=scrape_id, push_to_dlq_on_error=False)
+    if clean.get("status") != "success" or not clean.get("cleaned"):
+        reason = "blocked by DNC" if clean.get("blocked") else clean.get("error")
+        raise HTTPException(
+            status_code=422, detail=f"Could not add this business: {reason}"
+        )
+    await asyncio.to_thread(
+        db.table("duplicate_candidates")
+        .update(review)
+        .eq("id", str(candidate_id))
+        .execute
+    )
+    score = await score_batch_from_scrape(scrape_id=scrape_id)
+    return {
+        "status": "kept",
+        "place_id": cand["place_id"],
+        "scored": score.get("scored", 0),
+    }
 
 
 @app.post("/api/score/{place_id}", dependencies=[Depends(verify_api_key)])

@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { cn, getHeatScoreClass, formatPhone } from "@/lib/utils";
 import { useKanbanStore } from "@/store/kanban-store";
 import type { Lead } from "./kanban-board";
+import { ShopAvatar } from "@/components/leads/shop-avatar";
 
 interface KanbanCardProps {
   lead: Lead;
@@ -78,27 +79,32 @@ export function KanbanCard({ lead, isDragging = false }: KanbanCardProps) {
 
       // Separate rows so the cleaner's phone / domain lookups each match;
       // ignore duplicates (UNIQUE constraints) instead of failing.
-      const entries: { phone?: string; website_domain?: string }[] = [];
+      // The place_id row blocks the business itself even with no phone/website,
+      // so future scrapes never bring it back.
+      const entries: Array<{
+        key: "phone" | "website_domain" | "place_id";
+        row: Record<string, string>;
+      }> = [];
       const phone = normalizePhone(shop?.phone);
       const domain = extractDomain(shop?.website);
-      if (phone) entries.push({ phone });
-      if (domain) entries.push({ website_domain: domain });
+      if (phone) entries.push({ key: "phone", row: { phone } });
+      if (domain) entries.push({ key: "website_domain", row: { website_domain: domain } });
+      if (lead.place_id)
+        entries.push({ key: "place_id", row: { place_id: lead.place_id } });
 
-      for (const entry of entries) {
+      for (const { key, row } of entries) {
         const { error: dncError } = await supabase.from("dnc_registry").upsert(
           {
-            ...entry,
+            ...row,
+            shop_name: shop?.shop_name ?? null,
             reason: "Manually rejected via Kanban",
             blocked_by: user?.id ?? null,
           },
-          {
-            onConflict: "phone" in entry ? "phone" : "website_domain",
-            ignoreDuplicates: true,
-          }
+          { onConflict: key, ignoreDuplicates: true }
         );
         if (dncError) throw dncError;
       }
-      return entries.length;
+      return entries.filter((e) => e.key !== "place_id").length;
     },
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: ["leads"] });
@@ -113,7 +119,7 @@ export function KanbanCard({ lead, isDragging = false }: KanbanCardProps) {
       toast.success(
         blocked
           ? "Lead rejected and added to DNC list."
-          : "Lead rejected (no phone or website to block)."
+          : "Lead rejected — it won't be scraped again."
       );
     },
     onError: (err, _vars, context) => {
@@ -166,7 +172,14 @@ export function KanbanCard({ lead, isDragging = false }: KanbanCardProps) {
 
       {/* Top row: Shop name + Heat Score */}
       <div className="flex items-start justify-between gap-2 mb-3 pr-7">
-        <h4 className="text-sm font-semibold text-text-primary leading-tight flex-1">
+        <ShopAvatar
+          name={shop?.shop_name || "Unknown Business"}
+          thumbnailUrl={shop?.thumbnail_url}
+          serpapiThumbnail={shop?.serpapi_thumbnail}
+          colorKey={shop?.niche}
+          className="w-12 h-12 rounded-lg"
+        />
+        <h4 className="text-sm font-semibold text-text-primary leading-tight flex-1 self-center">
           {shop?.shop_name || "Unknown Business"}
         </h4>
         <span className={cn("heat-badge shrink-0", getHeatScoreClass(lead.heat_score))}>

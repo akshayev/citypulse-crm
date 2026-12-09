@@ -18,6 +18,18 @@ export interface PipelineRun {
   gold_count: number;
   llm_cost_usd?: number | null;
   error: string | null;
+  // Phase 1 run report (smart scraping)
+  target_count?: number | null;
+  new_count?: number | null;
+  existing_count?: number | null;
+  rejected_count?: number | null;
+  dnc_count?: number | null;
+  duplicate_count?: number | null;
+  possible_duplicate_count?: number | null;
+  searches_used?: number | null;
+  areas_used?: string[] | null;
+  exhausted?: boolean | null;
+  message?: string | null;
   started_at: string;
   finished_at: string | null;
 }
@@ -51,3 +63,23 @@ export const STAGE_INDEX: Record<RunStatus, number> = {
   done: 4,
   failed: -1,
 };
+
+/**
+ * Plain-language run report: "18 new · 12 already in CRM · 3 rejected/DNC ·
+ * 2 duplicates · 1 to review · 2 searches". Zero parts are left out.
+ */
+export function runReportParts(run: PipelineRun): string[] {
+  const parts: string[] = [];
+  const n = (v?: number | null) => v ?? 0;
+  parts.push(`${n(run.new_count ?? run.bronze_count)} new`);
+  if (n(run.existing_count)) parts.push(`${n(run.existing_count)} already in CRM`);
+  const blocked = n(run.rejected_count) + n(run.dnc_count);
+  if (blocked) parts.push(`${blocked} rejected/DNC`);
+  if (n(run.duplicate_count))
+    parts.push(`${n(run.duplicate_count)} duplicate${n(run.duplicate_count) === 1 ? "" : "s"}`);
+  if (n(run.possible_duplicate_count))
+    parts.push(`${n(run.possible_duplicate_count)} to review`);
+  if (run.searches_used != null)
+    parts.push(`${run.searches_used} search${run.searches_used === 1 ? "" : "es"}`);
+  return parts;
+}

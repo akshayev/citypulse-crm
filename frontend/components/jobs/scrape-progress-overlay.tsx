@@ -11,6 +11,7 @@ import {
   STAGE,
   STEPPER,
   STAGE_INDEX,
+  runReportParts,
 } from "@/lib/pipeline";
 
 /**
@@ -181,6 +182,16 @@ export function ScrapeProgressOverlay() {
           </span>
         </div>
 
+        {done && run && (
+          <div className="text-xs text-center text-text-secondary mt-2 space-y-1" data-testid="overlay-report">
+            <p>{runReportParts(run).join(" · ")}</p>
+            {run.areas_used && run.areas_used.length > 0 && (
+              <p className="text-text-muted">Areas searched: {run.areas_used.join(", ")}</p>
+            )}
+            {run.message && <p className="text-warning">{run.message}</p>}
+          </div>
+        )}
+
         {failed && run?.error && (
           <p className="text-xs text-danger text-center mt-3 break-words">
             {run.error}
@@ -193,7 +204,7 @@ export function ScrapeProgressOverlay() {
             <>
               <span className="flex items-center gap-1.5 text-sm text-success">
                 <CheckCircle2 className="w-4 h-4" />
-                {run?.gold_count ?? 0} leads scored
+                {run?.gold_count ?? 0} new lead{run?.gold_count === 1 ? "" : "s"} added
               </span>
               <button
                 onClick={() => {

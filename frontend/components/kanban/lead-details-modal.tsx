@@ -4,12 +4,13 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
 import { useKanbanStore } from "@/store/kanban-store";
-import { X, MapPin, Phone, Globe, Star, Clock, Flame, Calendar } from "lucide-react";
+import { X, MapPin, Phone, Globe, Star, Clock, Flame, Calendar, ExternalLink } from "lucide-react";
 import { format } from "date-fns";
 import { formatPhone } from "@/lib/utils";
 import { useModalA11y } from "@/lib/hooks/use-modal-a11y";
 import { LeadActivity } from "./lead-activity";
 import { LeadTagsEditor } from "./lead-tags-editor";
+import { ShopAvatar, googleMapsUrl } from "@/components/leads/shop-avatar";
 
 export function LeadDetailsModal() {
   const { leadDetailId, closeLeadDetail } = useKanbanStore();
@@ -100,11 +101,32 @@ export function LeadDetailsModal() {
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto pr-2">
+            {/* Photo */}
+            <ShopAvatar
+              name={shop?.shop_name || "Unknown Business"}
+              thumbnailUrl={shop?.thumbnail_url}
+              serpapiThumbnail={shop?.serpapi_thumbnail}
+              colorKey={shop?.niche}
+              variant="banner"
+              className="w-full h-40 sm:h-48 rounded-xl mb-4"
+            />
+
             {/* Header */}
             <div className="mb-6">
               <h2 className="text-2xl font-bold text-text-primary mb-2">
                 {shop?.shop_name || "Unknown Business"}
               </h2>
+              {shop && (
+                <a
+                  href={googleMapsUrl({ ...shop, place_id: shop.place_id ?? lead.place_id })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="maps-link"
+                  className="inline-flex items-center gap-1.5 text-sm text-accent hover:underline mb-3"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" /> Open in Google Maps
+                </a>
+              )}
               <div className="flex flex-wrap gap-2 text-sm">
                 <span className="px-2.5 py-1 rounded-full bg-accent/10 text-accent font-medium flex items-center gap-1.5">
                   <Flame className="w-4 h-4" /> Heat: {lead.heat_score}

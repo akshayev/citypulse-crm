@@ -46,6 +46,14 @@ class Settings(BaseSettings):
     max_gemini_calls_per_day: int = 50
     max_scraper_runs_per_day: int = 20
 
+    # Smart scraping (Phase 1): SerpApi monthly budget (free plan = 250
+    # searches/month), when an exhausted city+niche sweep starts over, and the
+    # thresholds for holding a "possible duplicate" for admin review.
+    max_serpapi_searches_per_month: int = 250
+    scrape_cursor_reset_days: int = 30
+    possible_dup_similarity: float = 0.8
+    possible_dup_distance_m: float = 75.0
+
     # API hardening (B2): per-route rate limits (slowapi syntax), request body
     # cap, and the staleness window after which the DLQ worker is considered
     # unhealthy for the readiness probe.

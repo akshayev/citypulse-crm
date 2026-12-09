@@ -9,11 +9,14 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import Link from "next/link";
 import { Shield, Trash2, Ban, Lock } from "lucide-react";
+import { DuplicatesReview } from "@/components/leads/duplicates-review";
 
 interface DNCRecord {
   id: string;
   phone: string | null;
   website_domain: string | null;
+  place_id: string | null;
+  shop_name: string | null;
   reason: string;
   blocked_at: string;
 }
@@ -85,6 +88,8 @@ export default function SettingsPage() {
         </Link>
       </div>
 
+      {isAdmin && <DuplicatesReview />}
+
       <div className="glass-card p-6 border border-glass-border">
         <div className="flex items-center gap-2 mb-4">
           <Shield className="w-5 h-5 text-accent" />
@@ -117,7 +122,7 @@ export default function SettingsPage() {
             <table className="w-full text-left text-sm border-collapse">
               <thead>
                 <tr className="border-b border-glass-border text-text-muted">
-                  <th className="pb-3 px-4 font-medium">Domain / Phone</th>
+                  <th className="pb-3 px-4 font-medium">Business / Contact</th>
                   <th className="pb-3 px-4 font-medium">Reason</th>
                   <th className="pb-3 px-4 font-medium">Blocked At</th>
                   {isAdmin && (
@@ -130,10 +135,18 @@ export default function SettingsPage() {
                   <tr key={record.id} className="hover:bg-glass-hover transition-colors">
                     <td className="py-3 px-4">
                       <div className="font-medium text-text-primary">
-                        {record.website_domain || "N/A"}
+                        {record.shop_name || record.website_domain || record.phone || "N/A"}
                       </div>
                       <div className="text-xs text-text-muted">
-                        {record.phone || "N/A"}
+                        {record.phone && record.website_domain
+                          ? `${record.phone} · ${record.website_domain}`
+                          : record.shop_name
+                            ? record.website_domain ||
+                              record.phone ||
+                              "Google Maps listing"
+                            : record.website_domain
+                              ? record.phone || "N/A"
+                              : "N/A"}
                       </div>
                     </td>
                     <td className="py-3 px-4 text-text-secondary">
