@@ -155,5 +155,5 @@ The response also includes `serpapi_pagination.next`. Today the scraper fetches 
 ## Status
 | Phase | Status |
 |---|---|
-| 0 Stabilise | next |
+| 0 Stabilise | done (75860bb) |
 | 1–9 | not started |
