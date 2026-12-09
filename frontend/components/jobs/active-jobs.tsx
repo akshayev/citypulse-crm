@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { createClient } from "@/lib/supabase/client";
+import { createClient, createRealtimeClient } from "@/lib/supabase/client";
 import { formatDistanceToNow } from "date-fns";
 import { Loader2, CheckCircle2, XCircle, Activity, RotateCw } from "lucide-react";
 import { type PipelineRun, STAGE } from "@/lib/pipeline";
@@ -62,7 +62,7 @@ export function ActiveJobs() {
 
   // Live updates
   useEffect(() => {
-    const supabase = createClient();
+    const { client: supabase, dispose } = createRealtimeClient();
     const channel = supabase
       .channel("pipeline_runs_realtime")
       .on(
@@ -73,6 +73,7 @@ export function ActiveJobs() {
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
+      dispose();
     };
   }, [queryClient]);
 

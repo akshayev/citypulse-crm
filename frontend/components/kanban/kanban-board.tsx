@@ -17,7 +17,7 @@ import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Flame, Plus } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { createClient, createRealtimeClient } from "@/lib/supabase/client";
 import { useKanbanStore } from "@/store/kanban-store";
 import { KanbanColumn } from "./kanban-column";
 import { KanbanCard } from "./kanban-card";
@@ -177,7 +177,7 @@ export function KanbanBoard() {
   // Supabase Realtime subscription (spec: 05) with disconnect → polling fallback
   const [realtimeDown, setRealtimeDown] = useState(false);
   useEffect(() => {
-    const supabase = createClient();
+    const { client: supabase, dispose } = createRealtimeClient();
     let pollTimer: ReturnType<typeof setInterval> | null = null;
     const startPolling = () => {
       if (pollTimer) return;
@@ -223,6 +223,7 @@ export function KanbanBoard() {
     return () => {
       stopPolling();
       supabase.removeChannel(channel);
+      dispose();
     };
   }, [queryClient]);
 

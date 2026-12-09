@@ -1,4 +1,5 @@
 import { createBrowserClient } from "@supabase/ssr";
+import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
 
 /**
  * Browser-side Supabase client for client components.
@@ -27,4 +28,46 @@ export function createClient() {
   }
 
   return createBrowserClient(directUrl, anonKey);
+}
+
+/**
+ * Client for Realtime subscriptions.
+ *
+ * Proxy mode rewrites REST/auth through this app's origin, but Vercel rewrites
+ * cannot carry WebSockets — so a realtime channel opened through the proxy fails
+ * forever ("Reconnecting…"). In proxy mode we therefore open a separate,
+ * realtime-only client that connects to Supabase directly and borrows the signed-in
+ * user's JWT (so RLS still applies). Auth/data keep using the proxy. If the network
+ * blocks supabase.co outright, the channel fails and callers fall back to polling.
+ */
+export function createRealtimeClient(): { client: SupabaseClient; dispose: () => void } {
+  const main = createClient();
+  if (
+    process.env.NEXT_PUBLIC_SUPABASE_PROXY !== "true" ||
+    typeof window === "undefined"
+  ) {
+    return { client: main, dispose: () => {} };
+  }
+
+  const client = createSupabaseClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
+  );
+
+  // Hand the realtime socket the user's access token, and keep it fresh.
+  main.auth.getSession().then(({ data }) => {
+    if (data.session) client.realtime.setAuth(data.session.access_token);
+  });
+  const { data: sub } = main.auth.onAuthStateChange((_event, session) => {
+    client.realtime.setAuth(session?.access_token ?? null);
+  });
+
+  return {
+    client,
+    dispose: () => {
+      sub.subscription.unsubscribe();
+      client.removeAllChannels();
+    },
+  };
 }

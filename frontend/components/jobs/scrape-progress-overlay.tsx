@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, CheckCircle2, Check, X } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { createClient, createRealtimeClient } from "@/lib/supabase/client";
 import { useKanbanStore } from "@/store/kanban-store";
 import { useModalA11y } from "@/lib/hooks/use-modal-a11y";
 import {
@@ -44,7 +44,7 @@ export function ScrapeProgressOverlay() {
   // Live updates for just this run.
   useEffect(() => {
     if (!activeRunId) return;
-    const supabase = createClient();
+    const { client: supabase, dispose } = createRealtimeClient();
     const channel = supabase
       .channel(`run_${activeRunId}`)
       .on(
@@ -60,6 +60,7 @@ export function ScrapeProgressOverlay() {
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
+      dispose();
     };
   }, [activeRunId, queryClient]);
 
