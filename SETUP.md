@@ -146,4 +146,5 @@ npm run dev
 
 - **Supabase Auth/Realtime issues:** Ensure `NEXT_PUBLIC_SUPABASE_URL` and the `anon` key are correct in the frontend.
 - **Scraping fails:** If SerpApi is not configured, the app falls back to Selenium. Ensure Chrome is installed if running manually. If running in Docker, the container handles this.
+- **Login says "Can't reach the authentication server" / "Failed to fetch" but Supabase is up:** your network or ISP may be blocking `*.supabase.co` for the browser. Test by opening `https://<ref>.supabase.co/auth/v1/health` in the browser. If blocked, set `NEXT_PUBLIC_SUPABASE_PROXY=true` in `frontend/.env.local` and restart `npm run dev`: the browser then talks only to your app (`/supabase/*`, forwarded to Supabase). Note: this relies on Next.js rewrites; on Vercel the realtime websocket is not proxied (login and data still work; live board updates fall back to refresh).
 - **Backend rejects requests:** Verify that `BACKEND_API_KEY` matches exactly in both frontend and backend `.env` 
