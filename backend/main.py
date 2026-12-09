@@ -207,6 +207,10 @@ app = FastAPI(
     description="Event-driven CRM backend with AI-powered lead scoring",
     version="1.0.0",
     lifespan=lifespan,
+    # Don't publish the API schema on the public internet in production.
+    docs_url=None if settings.app_env == "production" else "/docs",
+    redoc_url=None if settings.app_env == "production" else "/redoc",
+    openapi_url=None if settings.app_env == "production" else "/openapi.json",
 )
 
 # Rate limiting: register the limiter and the 429 handler so the per-route
