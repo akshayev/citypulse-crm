@@ -122,9 +122,7 @@ async def dlq_retry_worker():
                     # so the handler doesn't create a duplicate DLQ row. The
                     # worker is the single owner of retry bookkeeping below.
                     if task_type == "scrape":
-                        result = await scrape_google_maps(
-                            **payload, push_to_dlq_on_error=False
-                        )
+                        result = await _retry_scrape_pipeline(payload)
                     elif task_type == "clean":
                         result = await clean_raw_scrape(
                             payload["scrape_id"], push_to_dlq_on_error=False
@@ -168,6 +166,63 @@ async def dlq_retry_worker():
 
         # Check DLQ every 60 seconds
         await asyncio.sleep(60)
+
+
+async def _retry_scrape_pipeline(payload: dict) -> dict:
+    """DLQ retry of a scrape that runs the WHOLE pipeline, not only Bronze.
+
+    Retrying only the scrape left new businesses stranded in raw_scrapes while
+    the cursor moved past them, so they were never cleaned, scored or offered
+    again (B3). A tracked run row is created so the retry shows in Recent Jobs.
+    """
+    city, niche = payload["city"], payload["niche"]
+    target = int(payload.get("target") or 20)
+    scrape = await scrape_google_maps(
+        city=city, niche=niche, target=target, push_to_dlq_on_error=False
+    )
+    status = scrape.get("status")
+    if status == "no_new":
+        return {"status": "success"}
+    if status != "success":
+        return scrape
+
+    run_id = await create_run(city, niche, target)
+    report = {k: scrape[k] for k in _REPORT_FIELDS if k in scrape}
+    await update_run(
+        run_id,
+        **report,
+        message="Automatic retry of a failed scrape.",
+        bronze_count=scrape.get("count", 0),
+        status="silver",
+    )
+    clean = await clean_raw_scrape(scrape_id=scrape["scrape_id"], run_id=run_id)
+    if clean.get("status") != "success":
+        await update_run(
+            run_id,
+            status="failed",
+            error=str(clean.get("error"))[:500],
+            finished_at=_now(),
+        )
+        # Clean has its own DLQ entry; the scrape itself succeeded.
+        return {"status": "success"}
+    await update_run(
+        run_id,
+        silver_count=clean.get("cleaned", 0),
+        blocked_count=clean.get("blocked", 0),
+        dq_failed=clean.get("dq_failed", 0),
+        status="gold",
+    )
+    score = await score_batch_from_scrape(scrape_id=scrape["scrape_id"])
+    await update_run(
+        run_id,
+        gold_count=score.get("scored", 0),
+        gemini_calls=score.get("gemini_calls", 0),
+        groq_calls=score.get("groq_calls", 0),
+        llm_cost_usd=score.get("llm_cost_usd", 0),
+        status="done",
+        finished_at=_now(),
+    )
+    return {"status": "success"}
 
 
 @asynccontextmanager

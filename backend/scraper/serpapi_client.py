@@ -12,6 +12,7 @@ import hashlib
 import logging
 import asyncio
 import math
+import shutil
 from serpapi import GoogleSearch
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
@@ -57,6 +58,9 @@ _MAX_PAGES_PER_RUN = 8
 # SerpApi reports a genuinely empty search as an "error" string; that is a
 # normal "no (more) results" outcome, not a failure.
 _EMPTY_RESULT_MARKERS = ("hasn't returned any results", "no results")
+
+
+_TRANSIENT_RETRY_DELAY = 3  # seconds
 
 
 class SerpApiUnavailable(Exception):
@@ -174,13 +178,19 @@ async def _fetch_page(query: str, start: int) -> list[dict]:
         "start": start,
         "api_key": settings.serpapi_key,
     }
-    results = await asyncio.to_thread(_serpapi_search, params)
-    error = str(results.get("error") or "")
-    if error:
+    for attempt in range(2):
+        results = await asyncio.to_thread(_serpapi_search, params)
+        error = str(results.get("error") or "")
+        if not error:
+            return results.get("local_results", []) or []
         if any(m in error.lower() for m in _EMPTY_RESULT_MARKERS):
             return []
+        if attempt == 0 and "failed to retrieve" in error.lower():
+            # SerpApi's intermittent upstream failure: one quick retry.
+            await asyncio.sleep(_TRANSIENT_RETRY_DELAY)
+            continue
         raise RuntimeError(f"SerpApi error: {error}")
-    return results.get("local_results", []) or []
+    return []
 
 
 async def _area_sequence(city: str):
@@ -197,14 +207,14 @@ async def _collect_new(state: _RunState) -> dict:
     flags = {"exhausted": False, "budget_exhausted": False, "page_limit": False}
 
     # 1) Backlog from earlier runs: free (no search). Re-classified, since some
-    #    may have been added or blocked in the meantime.
+    #    may have been added or blocked in the meantime. It stays saved until
+    #    the run's results are stored (finalize_backlog), so a failed run never
+    #    loses it.
     base = await load_cursor(city_norm, state.niche, "")
     backlog = base.get("backlog") or []
     if backlog:
-        base["backlog"] = []
         await state.process(backlog)
         state.pages.append({"query": "backlog", "count": len(backlog)})
-        await save_cursor(base)
 
     # 2) Fetch pages, whole city first, then area by area.
     pages = 0
@@ -221,20 +231,19 @@ async def _collect_new(state: _RunState) -> dict:
             if not await reserve_serpapi_search():
                 flags["budget_exhausted"] = True
                 break
+            state.searches_used += 1  # reserved = counted against the budget
             query = build_query(state.niche, state.city, area)
             start = cur["next_start"]
             try:
                 items = await _fetch_page(query, start)
             except Exception as e:
-                if state.searches_used == 0 and pages == 0:
+                if pages == 0 and not state.new_items:
                     raise SerpApiUnavailable(str(e)) from e
+                # Keep what was already found (backlog / earlier pages); the
+                # cursor was not advanced, so the next run retries this page.
                 logger.error(f"SerpApi failed mid-run on '{query}' @{start}: {e}")
-                flags["budget_exhausted"] = False
-                all_exhausted = False
-                await save_cursor(cur)
                 return {**flags, "exhausted": False}
             pages += 1
-            state.searches_used += 1
             if area and area not in state.areas_used:
                 state.areas_used.append(area)
             new_here = await state.process(items)
@@ -260,14 +269,18 @@ async def _collect_new(state: _RunState) -> dict:
             all_exhausted = False
             break
 
-    # 3) Keep what a page brought beyond the target for the next run.
-    if state.overflow:
-        base = await load_cursor(city_norm, state.niche, "")
-        base["backlog"] = (base.get("backlog") or []) + state.overflow
-        await save_cursor(base)
-
     flags["exhausted"] = all_exhausted and not state.done
     return flags
+
+
+async def _finalize_backlog(state: _RunState) -> None:
+    """After the run's results are stored: the backlog becomes this run's
+    overflow (new businesses a page brought beyond the target)."""
+    city_norm = normalize_city(state.city)
+    base = await load_cursor(city_norm, state.niche, "")
+    if (base.get("backlog") or []) or state.overflow:
+        base["backlog"] = state.overflow
+        await save_cursor(base)
 
 
 async def scrape_google_maps(
@@ -371,6 +384,7 @@ async def scrape_google_maps(
     }
 
     if not state.new_items:
+        await _finalize_backlog(state)
         return {"status": "no_new", "count": 0, **report}
 
     raw_data = {
@@ -380,6 +394,7 @@ async def scrape_google_maps(
         "source": source,
     }
     stored = await _store_and_return(raw_data, city, niche, created_by, source)
+    await _finalize_backlog(state)
     return {**stored, **report}
 
 
@@ -409,6 +424,18 @@ async def scrape_google_maps_selenium(city: str, niche: str) -> dict:
     - It needs a real Chrome/Chromedriver and will NOT run on serverless web
       hosts (Vercel/Render web services). SerpApi is the supported scraper.
     """
+    if not any(
+        shutil.which(b)
+        for b in (
+            "google-chrome",
+            "google-chrome-stable",
+            "chromium",
+            "chromium-browser",
+        )
+    ):
+        # Render's web runtime has no Chrome (B18): fail fast with a clear reason.
+        raise RuntimeError("Selenium fallback unavailable (no Chrome on this server)")
+
     query = f"{niche} in {city}"
     url = f"https://www.google.com/maps/search/{query.replace(' ', '+')}"
 

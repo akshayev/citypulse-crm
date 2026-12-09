@@ -470,3 +470,85 @@ def test_shared_hosts_are_not_business_domains():
         {"title": "X", "website": "https://instagram.com/x"}, "p1"
     )
     assert payload["domain"] is None
+
+
+def test_failed_run_keeps_backlog(mocker):
+    w = FakeWorld(pages={(Q, 0): _items("a", 20)}).install(mocker)
+    _run(target=10)  # leaves 10 in backlog, cursor at 20
+    for i in range(10, 20):  # backlog businesses meanwhile became known
+        w.verdicts[f"a{i}"] = {"verdict": "existing"}
+
+    async def boom(query, start):
+        raise RuntimeError("SerpApi error: Failed to retrieve maps results.")
+
+    mocker.patch.object(sc, "_fetch_page", boom)
+
+    async def no_chrome(city, niche):
+        raise RuntimeError("Selenium fallback unavailable")
+
+    mocker.patch.object(sc, "scrape_google_maps_selenium", no_chrome)
+    mocker.patch.object(sc, "push_to_dlq", AsyncMock())
+    res = _run(target=10)
+    assert res["status"] == "error"
+    assert len(w.cursors[("kochi", "salons", "")]["backlog"]) == 10
+
+
+def test_backlog_results_kept_when_first_fetch_fails(mocker):
+    w = FakeWorld(pages={(Q, 0): _items("a", 20)}).install(mocker)
+    _run(target=10)
+
+    async def boom(query, start):
+        raise RuntimeError("SerpApi error: Failed to retrieve maps results.")
+
+    mocker.patch.object(sc, "_fetch_page", boom)
+    res = _run(target=20)  # backlog gives 10, then the fetch fails
+    assert res["status"] == "success"
+    assert res["new_count"] == 10
+    assert w.cursors[("kochi", "salons", "")]["backlog"] == []
+    assert w.cursors[("kochi", "salons", "")]["next_start"] == 20  # page retried
+
+
+def test_fetch_page_retries_transient_error_once(mocker):
+    mocker.patch.object(sc, "_TRANSIENT_RETRY_DELAY", 0)
+    search = mocker.patch.object(
+        sc,
+        "_serpapi_search",
+        side_effect=[
+            {"error": "Failed to retrieve maps results."},
+            {"local_results": _items("a", 3)},
+        ],
+    )
+    assert len(asyncio.run(sc._fetch_page(Q, 40))) == 3
+    assert search.call_count == 2
+
+
+def test_dlq_scrape_retry_runs_whole_pipeline(mocker):
+    mocker.patch.object(
+        main,
+        "scrape_google_maps",
+        AsyncMock(
+            return_value={
+                "status": "success",
+                "scrape_id": "s9",
+                "count": 4,
+                "new_count": 4,
+            }
+        ),
+    )
+    mocker.patch.object(main, "create_run", AsyncMock(return_value="r9"))
+    mocker.patch.object(main, "update_run", AsyncMock())
+    clean = mocker.patch.object(
+        main,
+        "clean_raw_scrape",
+        AsyncMock(return_value={"status": "success", "cleaned": 4}),
+    )
+    score = mocker.patch.object(
+        main, "score_batch_from_scrape", AsyncMock(return_value={"scored": 4})
+    )
+    res = asyncio.run(
+        main._retry_scrape_pipeline({"city": "Kochi", "niche": "salons", "target": 10})
+    )
+    assert res["status"] == "success"
+    clean.assert_awaited_once()
+    score.assert_awaited_once()
+    assert main.update_run.await_args_list[-1].kwargs["status"] == "done"
