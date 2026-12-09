@@ -76,7 +76,7 @@ For a brand-new project use Option B, then run the script once with `--baseline`
 (it marks every migration as applied, because `schema.sql` already includes them).
 From the root of the project:
 ```bash
-# Ensure SUPABASE_DB_URL is set in backend/.env, or pass it inline:
+# SUPABASE_DB_URL is read from the process environment (NOT from backend/.env), so pass it inline:
 SUPABASE_DB_URL="postgresql://postgres.[ref]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres" python scripts/run_migrations.py
 ```
 
@@ -134,8 +134,8 @@ npm run dev
    - Go to your Supabase Dashboard -> **SQL Editor**.
    - Run the following command (replace with your email):
      ```sql
-     UPDATE auth.users 
-     SET app_metadata = jsonb_set(COALESCE(app_metadata, '{}'::jsonb), '{role}', '"admin"') 
+     UPDATE auth.users
+     SET raw_app_meta_data = COALESCE(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'
      WHERE email = 'your@email.com';
      ```
    - Log out and log back in to the CRM. You will now have access to admin panels, settings, and the ability to trigger new scrapes.
