@@ -7,7 +7,7 @@ import {
   DragOverlay,
   closestCorners,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
   TouchSensor,
   useSensor,
   useSensors,
@@ -85,8 +85,10 @@ export function KanbanBoard() {
 
   // Configure sensors with touch support (spec: 06)
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
+    // Mouse only: a PointerSensor also fires for touch and turned scroll swipes into drags.
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    // Tablets: drag needs a deliberate long-press, so normal scrolling never moves a card.
+    useSensor(TouchSensor, { activationConstraint: { delay: 350, tolerance: 8 } }),
     // Space starts/ends a keyboard drag; Enter is left free to open the lead.
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,

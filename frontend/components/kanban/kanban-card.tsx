@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { cn, getHeatScoreClass, formatPhone } from "@/lib/utils";
 import { useKanbanStore } from "@/store/kanban-store";
 import type { Lead } from "./kanban-board";
+import { useIsDesktop } from "@/lib/hooks/use-is-desktop";
 import { ShopAvatar } from "@/components/leads/shop-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -109,8 +110,12 @@ function StopProp({ children, className }: { children: React.ReactNode; classNam
  * - "Generate AI Pitch" button
  */
 export function KanbanCard({ lead, isDragging = false, onMove }: KanbanCardProps) {
+  // Phones show one column at a time, so there is nowhere to drop: dragging is off
+  // and the Move button changes the stage. This keeps swipe-scrolling from moving cards.
+  const canDrag = useIsDesktop();
   const { attributes, listeners, setNodeRef, transform } = useDraggable({
     id: lead.id,
+    disabled: !canDrag,
   });
 
   const { openPitchModal, openLeadDetail, selectedIds, toggleSelect } =
