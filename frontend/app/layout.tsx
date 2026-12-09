@@ -1,12 +1,18 @@
 import type { Metadata } from "next";
 import { QueryProvider } from "@/components/providers/query-provider";
-import { Toaster } from "sonner";
+import { Geist, Geist_Mono } from "next/font/google";
+import { ThemeProvider } from "next-themes";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
+const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+
 export const metadata: Metadata = {
-  title: "CityPulse CRM — AI-Powered Lead Management",
+  title: "CityPulse CRM — find, score and win local business leads",
   description:
-    "Zero-cost, event-driven CRM with automated lead generation, AI scoring, and real-time Kanban pipeline management.",
+    "CityPulse finds new local businesses, scores them with AI and helps your team work every lead.",
 };
 
 export default function RootLayout({
@@ -21,15 +27,24 @@ export default function RootLayout({
     // these two elements — real mismatches deeper in the tree still surface.
     <html
       lang="en"
-      className="h-full antialiased font-sans"
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased font-sans`}
       suppressHydrationWarning
     >
       <body
         className="min-h-full flex flex-col"
         suppressHydrationWarning
       >
-        <QueryProvider>{children}</QueryProvider>
-        <Toaster theme="dark" position="bottom-right" />
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="system"
+          enableSystem
+          disableTransitionOnChange
+        >
+          <QueryProvider>
+            <TooltipProvider delayDuration={200}>{children}</TooltipProvider>
+          </QueryProvider>
+          <Toaster position="bottom-right" />
+        </ThemeProvider>
       </body>
     </html>
   );

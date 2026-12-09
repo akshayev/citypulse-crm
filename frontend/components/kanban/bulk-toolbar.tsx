@@ -1,11 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { X, Tag, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useKanbanStore } from "@/store/kanban-store";
+import { useRole } from "@/lib/hooks/use-role";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 const STATUSES = [
   { id: "new", label: "New" },
@@ -30,14 +43,8 @@ export function BulkToolbar() {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [tagText, setTagText] = useState("");
-  const [isAdmin, setIsAdmin] = useState(false);
-
-  useEffect(() => {
-    const supabase = createClient();
-    supabase.auth.getUser().then(({ data }) => {
-      setIsAdmin(data?.user?.app_metadata?.role === "admin");
-    });
-  }, []);
+  const { isAdmin } = useRole();
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (selectedIds.length === 0) return null;
 
@@ -104,8 +111,6 @@ export function BulkToolbar() {
   }
 
   async function deleteSelected() {
-    if (!confirm(`Delete ${selectedIds.length} lead(s)? This cannot be undone.`))
-      return;
     setBusy(true);
     try {
       const supabase = createClient();
@@ -129,69 +134,79 @@ export function BulkToolbar() {
   }
 
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 glass-card px-4 py-3 flex flex-wrap items-center gap-3 shadow-xl max-w-[95vw]">
-      <span className="text-sm font-medium text-text-primary">
-        {selectedIds.length} selected
-      </span>
+    <>
+      <div
+        role="toolbar"
+        aria-label="Bulk actions"
+        className="fixed inset-x-3 bottom-20 z-40 mx-auto flex max-w-fit flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 shadow-xl md:bottom-6"
+      >
+        <span className="text-sm font-medium text-foreground">{selectedIds.length} selected</span>
 
-      <div className="flex items-center gap-1">
-        <span className="text-xs text-text-muted mr-1">Move to:</span>
-        {STATUSES.map((s) => (
-          <button
-            key={s.id}
-            onClick={() => setStatus(s.id)}
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="mr-1 text-xs text-muted-foreground">Move to:</span>
+          {STATUSES.map((s) => (
+            <Button key={s.id} variant="outline" size="sm" onClick={() => setStatus(s.id)} disabled={busy}>
+              {s.label}
+            </Button>
+          ))}
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            addTag();
+          }}
+          className="flex items-center gap-1.5"
+        >
+          <div className="relative">
+            <Tag className="absolute left-2 top-1/2 size-3 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={tagText}
+              onChange={(e) => setTagText(e.target.value)}
+              maxLength={40}
+              placeholder="Add tag"
+              aria-label="Tag to add"
+              className="h-8 w-28 pl-7 text-xs"
+            />
+          </div>
+          <Button type="submit" variant="secondary" size="sm" disabled={busy || !tagText.trim()}>
+            Apply
+          </Button>
+        </form>
+
+        {isAdmin && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setConfirmDelete(true)}
             disabled={busy}
-            className="px-2.5 py-1 text-xs rounded-lg bg-glass-bg border border-glass-border hover:bg-glass-hover text-text-secondary disabled:opacity-50 transition-colors"
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
           >
-            {s.label}
-          </button>
-        ))}
+            <Trash2 className="size-3.5" /> Delete
+          </Button>
+        )}
+
+        <Button variant="ghost" size="icon" className="size-8" onClick={clearSelection} disabled={busy} aria-label="Clear selection">
+          <X className="size-4" />
+        </Button>
       </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          addTag();
-        }}
-        className="flex items-center gap-1.5"
-      >
-        <div className="relative">
-          <Tag className="absolute left-2 top-1/2 -translate-y-1/2 w-3 h-3 text-text-muted" />
-          <input
-            value={tagText}
-            onChange={(e) => setTagText(e.target.value)}
-            maxLength={40}
-            placeholder="Add tag"
-            className="glass-input pl-7 pr-2 py-1 text-xs w-28"
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={busy || !tagText.trim()}
-          className="px-2.5 py-1 text-xs rounded-lg bg-accent/10 text-accent hover:bg-accent/20 disabled:opacity-50 transition-colors"
-        >
-          Apply
-        </button>
-      </form>
-
-      {isAdmin && (
-        <button
-          onClick={deleteSelected}
-          disabled={busy}
-          className="flex items-center gap-1 px-2.5 py-1 text-xs rounded-lg bg-danger/10 text-danger hover:bg-danger/20 disabled:opacity-50 transition-colors"
-        >
-          <Trash2 className="w-3 h-3" /> Delete
-        </button>
-      )}
-
-      <button
-        onClick={clearSelection}
-        disabled={busy}
-        aria-label="Clear selection"
-        className="p-1 rounded-lg hover:bg-glass-hover text-text-muted transition-colors"
-      >
-        <X className="w-4 h-4" />
-      </button>
-    </div>
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {selectedIds.length} lead{selectedIds.length === 1 ? "" : "s"}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes them and their notes. It cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={deleteSelected}>
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

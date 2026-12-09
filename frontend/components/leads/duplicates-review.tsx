@@ -1,5 +1,8 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Copy, Check, X, MapPin, Phone } from "lucide-react";
@@ -71,15 +74,15 @@ function Side({
         className="w-12 h-12 rounded-lg"
       />
       <div className="min-w-0 text-xs space-y-0.5">
-        <p className="text-[10px] uppercase tracking-wider text-text-muted">{label}</p>
-        <p className="text-sm font-medium text-text-primary truncate">{name}</p>
+        <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</p>
+        <p className="text-sm font-medium text-foreground truncate">{name}</p>
         {address && (
-          <p className="text-text-muted flex items-center gap-1 truncate">
+          <p className="text-muted-foreground flex items-center gap-1 truncate">
             <MapPin className="w-3 h-3 shrink-0" /> {address}
           </p>
         )}
         {phone && (
-          <p className="text-text-muted flex items-center gap-1">
+          <p className="text-muted-foreground flex items-center gap-1">
             <Phone className="w-3 h-3 shrink-0" /> {formatPhone(phone)}
           </p>
         )}
@@ -134,35 +137,33 @@ export function DuplicatesReview() {
   const candidates = data?.candidates ?? [];
 
   return (
-    <div className="glass-card p-6 border border-glass-border" data-testid="duplicates-review">
-      <div className="flex items-center gap-2 mb-2">
-        <Copy className="w-5 h-5 text-accent" />
-        <h2 className="text-lg font-bold text-text-primary">Review duplicates</h2>
+    <Card className="gap-3 p-5" data-testid="duplicates-review">
+      <div className="flex items-center gap-2">
+        <Copy className="size-5 text-primary" />
+        <h2 className="text-base font-semibold">Review duplicates</h2>
         {candidates.length > 0 && (
           <span className="ml-1 px-2 py-0.5 rounded-full bg-warning/15 text-warning text-xs font-medium">
             {candidates.length}
           </span>
         )}
       </div>
-      <p className="text-sm text-text-muted mb-4">
+      <p className="text-sm text-muted-foreground">
         Scrapes hold back businesses that look like one already in the CRM (very similar
         name, very close by). Keep it if it&apos;s a different business; discard it if
         it&apos;s the same one.
       </p>
 
       {isLoading ? (
-        <div className="flex justify-center p-6">
-          <div className="spinner w-8 h-8" />
+        <div className="space-y-2">
+          <Skeleton className="h-24 w-full" />
         </div>
       ) : isError ? (
-        <div className="text-center p-6 border border-dashed border-glass-border rounded-lg text-text-muted">
+        <div className="text-center p-6 border border-dashed border-border rounded-lg text-muted-foreground">
           <p>Couldn&apos;t load possible duplicates.</p>
-          <button onClick={() => refetch()} className="btn-ghost text-sm mt-3">
-            Retry
-          </button>
+          <Button variant="outline" size="sm" className="mt-3" onClick={() => refetch()}>Retry</Button>
         </div>
       ) : candidates.length === 0 ? (
-        <p className="text-center p-6 border border-dashed border-glass-border rounded-lg text-sm text-text-muted">
+        <p className="text-center p-6 border border-dashed border-border rounded-lg text-sm text-muted-foreground">
           Nothing to review.
         </p>
       ) : (
@@ -173,7 +174,7 @@ export function DuplicatesReview() {
             return (
               <li
                 key={c.id}
-                className="rounded-lg border border-glass-border bg-glass-bg p-3"
+                className="rounded-lg border border-border bg-muted/50 p-3"
                 data-testid="duplicate-row"
               >
                 <div className="flex flex-col sm:flex-row gap-3">
@@ -197,26 +198,28 @@ export function DuplicatesReview() {
                   />
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 mt-3">
-                  <p className="text-xs text-text-muted">
+                  <p className="text-xs text-muted-foreground">
                     {c.similarity != null && <>Name {Math.round(c.similarity * 100)}% similar</>}
                     {c.distance_m != null && <> · {Math.round(c.distance_m)} m apart</>}
                     {c.city && <> · {c.niche} in {c.city}</>}
                   </p>
                   <div className="flex gap-2">
-                    <button
+                    <Button
+                      size="sm"
+                      variant="outline"
                       disabled={busy}
                       onClick={() => review.mutate({ id: c.id, action: "keep" })}
-                      className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg bg-success/10 text-success hover:bg-success/20 disabled:opacity-50"
                     >
-                      <Check className="w-3 h-3" /> Keep as new lead
-                    </button>
-                    <button
+                      <Check className="size-3.5 text-success" /> Keep as new lead
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
                       disabled={busy}
                       onClick={() => review.mutate({ id: c.id, action: "discard" })}
-                      className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg bg-danger/10 text-danger hover:bg-danger/20 disabled:opacity-50"
                     >
-                      <X className="w-3 h-3" /> Same business
-                    </button>
+                      <X className="size-3.5 text-destructive" /> Same business
+                    </Button>
                   </div>
                 </div>
               </li>
@@ -224,6 +227,6 @@ export function DuplicatesReview() {
           })}
         </ul>
       )}
-    </div>
+    </Card>
   );
 }

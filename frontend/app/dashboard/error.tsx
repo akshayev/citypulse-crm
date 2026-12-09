@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { Button } from "@/components/ui/button";
 
 /** Error boundary for dashboard pages: keeps the sidebar/topbar and offers a retry. */
 export default function DashboardError({
@@ -16,16 +17,14 @@ export default function DashboardError({
 
   return (
     <div className="flex items-center justify-center h-full p-8">
-      <div className="glass-card p-8 max-w-md w-full text-center">
-        <h2 className="text-lg font-bold text-text-primary mb-2">
+      <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-8 max-w-md w-full text-center">
+        <h2 className="text-lg font-semibold mb-2">
           This page ran into a problem
         </h2>
-        <p className="text-sm text-text-secondary mb-5">
+        <p className="text-sm text-muted-foreground mb-5">
           Your data is safe. Try again, and if it keeps happening, reload the page.
         </p>
-        <button onClick={() => reset()} className="btn-primary text-sm">
-          Try again
-        </button>
+        <Button onClick={() => reset()}>Try again</Button>
       </div>
     </div>
   );

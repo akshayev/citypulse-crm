@@ -2,10 +2,11 @@
 
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, CheckCircle2, Check, X } from "lucide-react";
+import { Loader2, CheckCircle2, Check } from "lucide-react";
 import { createClient, createRealtimeClient } from "@/lib/supabase/client";
 import { useKanbanStore } from "@/store/kanban-store";
-import { useModalA11y } from "@/lib/hooks/use-modal-a11y";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
   type PipelineRun,
   STAGE,
@@ -23,7 +24,6 @@ export function ScrapeProgressOverlay() {
   const { activeRunId, setActiveRunId } = useKanbanStore();
   const queryClient = useQueryClient();
   const close = () => setActiveRunId(null);
-  const dialogRef = useModalA11y<HTMLDivElement>(!!activeRunId, close);
 
   const { data: run } = useQuery<PipelineRun | null>({
     queryKey: ["run", activeRunId],
@@ -70,8 +70,6 @@ export function ScrapeProgressOverlay() {
     };
   }, [activeRunId, queryClient]);
 
-  if (!activeRunId) return null;
-
   const status = run?.status ?? "queued";
   const stage = STAGE[status];
   const currentIdx = STAGE_INDEX[status];
@@ -79,34 +77,13 @@ export function ScrapeProgressOverlay() {
   const done = status === "done";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Scrape progress"
-        tabIndex={-1}
-        className="glass-card w-full max-w-lg p-8 outline-none relative"
-      >
-        <button
-          onClick={close}
-          aria-label="Close"
-          className="absolute top-4 right-4 p-1.5 rounded-lg hover:bg-glass-hover transition-colors"
-        >
-          <X className="w-5 h-5 text-text-muted" />
-        </button>
-
-        <div className="text-center mb-6">
-          <h2 className="text-lg font-bold text-text-primary">
-            {done
-              ? "Scrape complete"
-              : failed
-                ? "Scrape failed"
-                : "Scraping in progress"}
-          </h2>
-          <p className="text-sm text-text-secondary mt-1">
+    <Dialog open={!!activeRunId} onOpenChange={(o) => !o && close()}>
+      <DialogContent className="max-w-lg p-8" aria-label="Scrape progress">
+        <div className="mb-2 text-center">
+          <DialogTitle>{done ? "Scrape complete" : failed ? "Scrape failed" : "Scraping in progress"}</DialogTitle>
+          <DialogDescription className="mt-1 capitalize">
             {run?.niche || "—"} in {run?.city || "—"}
-          </p>
+          </DialogDescription>
         </div>
 
         {/* Stepper */}
@@ -122,10 +99,10 @@ export function ScrapeProgressOverlay() {
                   <div
                     className={`w-9 h-9 rounded-full flex items-center justify-center border-2 transition-colors ${
                       complete
-                        ? "bg-success border-success text-white"
+                        ? "bg-success border-success text-background"
                         : isActive
-                          ? "border-accent text-accent"
-                          : "border-glass-border text-text-muted"
+                          ? "border-primary text-primary"
+                          : "border-border text-muted-foreground"
                     }`}
                   >
                     {complete ? (
@@ -136,12 +113,12 @@ export function ScrapeProgressOverlay() {
                       <span className="text-xs">{i + 1}</span>
                     )}
                   </div>
-                  <span className="text-[11px] text-text-muted">{step.label}</span>
+                  <span className="text-[11px] text-muted-foreground">{step.label}</span>
                 </div>
                 {i < STEPPER.length - 1 && (
                   <div
                     className={`flex-1 h-0.5 mx-1 -mt-5 ${
-                      complete ? "bg-success" : "bg-glass-border"
+                      complete ? "bg-success" : "bg-border"
                     }`}
                   />
                 )}
@@ -151,31 +128,31 @@ export function ScrapeProgressOverlay() {
         </div>
 
         {/* Progress bar */}
-        <div className="h-2 rounded-full bg-glass-bg overflow-hidden mb-3">
+        <div className="h-2 rounded-full bg-muted/50 overflow-hidden mb-3">
           <div
             className={`h-full rounded-full transition-all duration-500 ${
-              failed ? "bg-danger" : "bg-accent"
+              failed ? "bg-destructive" : "bg-primary"
             }`}
             style={{ width: `${stage.pct}%` }}
           />
         </div>
 
         {/* Counts */}
-        <div className="flex items-center justify-center gap-4 text-xs text-text-secondary mb-2">
+        <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground mb-2">
           <span>
-            <span className="font-mono text-text-primary">
+            <span className="font-mono text-foreground">
               {run?.bronze_count ?? 0}
             </span>{" "}
             scraped
           </span>
           <span>
-            <span className="font-mono text-text-primary">
+            <span className="font-mono text-foreground">
               {run?.silver_count ?? 0}
             </span>{" "}
             cleaned
           </span>
           <span>
-            <span className="font-mono text-text-primary">
+            <span className="font-mono text-foreground">
               {run?.gold_count ?? 0}
             </span>{" "}
             scored
@@ -183,17 +160,17 @@ export function ScrapeProgressOverlay() {
         </div>
 
         {done && run && (
-          <div className="text-xs text-center text-text-secondary mt-2 space-y-1" data-testid="overlay-report">
+          <div className="text-xs text-center text-muted-foreground mt-2 space-y-1" data-testid="overlay-report">
             <p>{runReportParts(run).join(" · ")}</p>
             {run.areas_used && run.areas_used.length > 0 && (
-              <p className="text-text-muted">Areas searched: {run.areas_used.join(", ")}</p>
+              <p className="text-muted-foreground">Areas searched: {run.areas_used.join(", ")}</p>
             )}
             {run.message && <p className="text-warning">{run.message}</p>}
           </div>
         )}
 
         {failed && run?.error && (
-          <p className="text-xs text-danger text-center mt-3 break-words">
+          <p className="text-xs text-destructive text-center mt-3 break-words">
             {run.error}
           </p>
         )}
@@ -206,7 +183,8 @@ export function ScrapeProgressOverlay() {
                 <CheckCircle2 className="w-4 h-4" />
                 {run?.gold_count ?? 0} new lead{run?.gold_count === 1 ? "" : "s"} added
               </span>
-              <button
+              <Button
+                size="sm"
                 onClick={() => {
                   // Show the freshly scraped leads: newest first, no filters hiding them.
                   const st = useKanbanStore.getState();
@@ -214,23 +192,20 @@ export function ScrapeProgressOverlay() {
                   st.setSortMode("newest");
                   close();
                 }}
-                className="btn-primary text-sm"
               >
                 View leads
-              </button>
+              </Button>
             </>
           ) : failed ? (
-            <button onClick={close} className="btn-primary text-sm">
-              Close
-            </button>
+            <Button size="sm" onClick={close}>Close</Button>
           ) : (
-            <p className="text-xs text-text-muted">
+            <p className="text-xs text-muted-foreground">
               You can close this and keep working — the scrape continues and
               leads stream onto the board live.
             </p>
           )}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

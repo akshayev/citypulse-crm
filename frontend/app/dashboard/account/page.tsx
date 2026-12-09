@@ -2,6 +2,10 @@
 
 export const dynamic = "force-dynamic";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -84,135 +88,106 @@ export default function AccountPage() {
   if (!loaded) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="spinner w-8 h-8" />
+        <Spinner className="size-8" />
       </div>
     );
   }
 
   return (
     <div className="max-w-2xl mx-auto space-y-6 animate-fade-in">
-      <div>
-        <h1 className="text-xl font-bold text-text-primary">Account</h1>
-        <p className="text-sm text-text-secondary mt-0.5">
-          Manage your profile and password
-        </p>
-      </div>
+      <p className="text-sm text-muted-foreground">Manage your profile and password</p>
 
       {/* Profile */}
-      <form onSubmit={saveProfile} className="glass-card p-6 space-y-5">
-        <div className="flex items-center gap-2 text-text-primary font-semibold text-sm">
-          <User className="w-4 h-4 text-accent" /> Profile
+      <form onSubmit={saveProfile} className="rounded-xl border bg-card text-card-foreground shadow-sm p-6 space-y-5">
+        <div className="flex items-center gap-2 text-foreground font-semibold text-sm">
+          <User className="w-4 h-4 text-primary" /> Profile
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-text-secondary mb-1.5">
-            Email
-          </label>
-          <input
+          <Label htmlFor="account-email">Email</Label>
+          <Input
+            id="account-email"
             type="email"
             value={email}
             disabled
-            className="glass-input w-full px-4 py-2.5 text-sm opacity-60 cursor-not-allowed"
+            className="opacity-60"
           />
-          <p className="text-xs text-text-muted mt-1.5">
+          <p className="text-xs text-muted-foreground mt-1.5">
             Email changes aren&apos;t supported here.
           </p>
         </div>
 
         <div>
-          <label
-            htmlFor="account-name"
-            className="block text-sm font-medium text-text-secondary mb-1.5"
-          >
+          <Label htmlFor="account-name">
             Full name
-          </label>
-          <input
+          </Label>
+          <Input
             id="account-name"
             type="text"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             autoComplete="name"
-            className="glass-input w-full px-4 py-2.5 text-sm"
             placeholder="Your name"
           />
         </div>
 
-        <button
-          type="submit"
-          disabled={savingProfile}
-          className="btn-primary flex items-center justify-center gap-2 text-sm"
-        >
-          {savingProfile && <span className="spinner" />}
+        <Button type="submit" disabled={savingProfile}>
+          {savingProfile && <Spinner className="text-primary-foreground" />}
           Save profile
-        </button>
+        </Button>
       </form>
 
       {/* Password */}
-      <form id="change-password" onSubmit={savePassword} className="glass-card p-6 space-y-5 scroll-mt-6">
-        <div className="flex items-center gap-2 text-text-primary font-semibold text-sm">
-          <Lock className="w-4 h-4 text-accent" /> Change password
+      <form id="change-password" onSubmit={savePassword} className="rounded-xl border bg-card text-card-foreground shadow-sm p-6 space-y-5 scroll-mt-6">
+        <div className="flex items-center gap-2 text-foreground font-semibold text-sm">
+          <Lock className="w-4 h-4 text-primary" /> Change password
         </div>
 
         <div>
-          <label
-            htmlFor="account-password"
-            className="block text-sm font-medium text-text-secondary mb-1.5"
-          >
+          <Label htmlFor="account-password">
             New password
-          </label>
-          <input
+          </Label>
+          <Input
             id="account-password"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="new-password"
-            className="glass-input w-full px-4 py-2.5 text-sm"
             placeholder="••••••••"
           />
         </div>
 
         <div>
-          <label
-            htmlFor="account-confirm"
-            className="block text-sm font-medium text-text-secondary mb-1.5"
-          >
+          <Label htmlFor="account-confirm">
             Confirm new password
-          </label>
-          <input
+          </Label>
+          <Input
             id="account-confirm"
             type="password"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
             autoComplete="new-password"
-            className="glass-input w-full px-4 py-2.5 text-sm"
             placeholder="••••••••"
           />
         </div>
 
-        <button
-          type="submit"
-          disabled={savingPassword}
-          className="btn-primary flex items-center justify-center gap-2 text-sm"
-        >
-          {savingPassword && <span className="spinner" />}
+        <Button type="submit" disabled={savingPassword}>
+          {savingPassword && <Spinner className="text-primary-foreground" />}
           Update password
-        </button>
+        </Button>
       </form>
 
       {/* Sign out */}
-      <div className="glass-card p-6 flex items-center justify-between">
+      <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6 flex items-center justify-between">
         <div>
-          <p className="text-sm font-medium text-text-primary">Sign out</p>
-          <p className="text-xs text-text-muted mt-0.5">
+          <p className="text-sm font-medium text-foreground">Sign out</p>
+          <p className="text-xs text-muted-foreground mt-0.5">
             End your session on this device.
           </p>
         </div>
-        <button
-          onClick={handleLogout}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm text-danger border border-danger/20 hover:bg-danger/5 transition-colors"
-        >
+        <Button variant="outline" onClick={handleLogout} className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive">
           <LogOut className="w-4 h-4" /> Sign out
-        </button>
+        </Button>
       </div>
     </div>
   );

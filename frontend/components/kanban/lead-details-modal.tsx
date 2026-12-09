@@ -2,250 +2,216 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { format } from "date-fns";
+import {
+  Calendar,
+  Clock,
+  ExternalLink,
+  Flame,
+  Globe,
+  MapPin,
+  Phone,
+  Sparkles,
+  Star,
+} from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useKanbanStore } from "@/store/kanban-store";
-import { X, MapPin, Phone, Globe, Star, Clock, Flame, Calendar, ExternalLink } from "lucide-react";
-import { format } from "date-fns";
-import { formatPhone } from "@/lib/utils";
-import { useModalA11y } from "@/lib/hooks/use-modal-a11y";
+import { cn, formatPhone, getHeatScoreClass } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ShopAvatar, googleMapsUrl } from "@/components/leads/shop-avatar";
 import { LeadActivity } from "./lead-activity";
 import { LeadTagsEditor } from "./lead-tags-editor";
-import { ShopAvatar, googleMapsUrl } from "@/components/leads/shop-avatar";
 
+function InfoRow({ icon: Icon, label, children }: { icon: typeof Phone; label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-3">
+      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <div className="min-w-0">
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <div className="text-sm font-medium text-foreground">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Lead details as a right-hand drawer (full screen on phones). */
 export function LeadDetailsModal() {
-  const { leadDetailId, closeLeadDetail } = useKanbanStore();
-  const dialogRef = useModalA11y<HTMLDivElement>(!!leadDetailId, closeLeadDetail);
+  const { leadDetailId, closeLeadDetail, openPitchModal } = useKanbanStore();
   // Tab choice is remembered per lead, so every newly opened lead starts on Details.
-  const [tabState, setTabState] = useState<{
-    id: string | null;
-    tab: "details" | "activity";
-  }>({ id: null, tab: "details" });
+  const [tabState, setTabState] = useState<{ id: string | null; tab: string }>({ id: null, tab: "details" });
   const tab = tabState.id === leadDetailId ? tabState.tab : "details";
-  const setTab = (t: "details" | "activity") =>
-    setTabState({ id: leadDetailId, tab: t });
 
   const { data: lead, isLoading, isError } = useQuery({
     queryKey: ["lead-details", leadDetailId],
     queryFn: async () => {
       if (!leadDetailId) return null;
-      const supabase = createClient();
-      const { data, error } = await supabase
+      const { data, error } = await createClient()
         .from("crm_leads")
-        .select(`
-          *,
-          cleaned_shops (*)
-        `)
+        .select(`*, cleaned_shops (*)`)
         .eq("id", leadDetailId)
         .single();
-        
       if (error) throw error;
       return data;
     },
     enabled: !!leadDetailId,
   });
 
-  if (!leadDetailId) return null;
-
   const shop = lead?.cleaned_shops;
+  const name = shop?.shop_name || "Unknown Business";
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in overflow-y-auto"
-      onClick={closeLeadDetail}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Lead details"
-        tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
-        className="glass-card w-full max-w-2xl p-6 flex flex-col max-h-[95vh] my-auto relative outline-none"
-      >
-        <button
-          onClick={closeLeadDetail}
-          aria-label="Close"
-          className="absolute top-4 right-4 p-1.5 rounded-lg hover:bg-glass-hover transition-colors"
+    <Sheet open={!!leadDetailId} onOpenChange={(o) => !o && closeLeadDetail()}>
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-xl" aria-label="Lead details">
+        <SheetHeader className="border-b px-5 py-4 pr-12">
+          <SheetTitle className="truncate text-base">{lead ? name : "Lead details"}</SheetTitle>
+          <SheetDescription className="sr-only">Contact details, notes and history for this lead</SheetDescription>
+        </SheetHeader>
+
+        <Tabs
+          value={tab}
+          onValueChange={(t) => setTabState({ id: leadDetailId, tab: t })}
+          className="flex min-h-0 flex-1 flex-col gap-0"
         >
-          <X className="w-5 h-5 text-text-muted hover:text-text-primary" />
-        </button>
+          <TabsList className="mx-5 mt-3 w-fit">
+            <TabsTrigger value="details">Details</TabsTrigger>
+            <TabsTrigger value="activity">Activity</TabsTrigger>
+          </TabsList>
 
-        {/* Tabs */}
-        <div className="flex gap-4 mb-4 mr-8 border-b border-glass-border">
-          {(["details", "activity"] as const).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`pb-2 -mb-px text-sm font-medium capitalize border-b-2 transition-colors ${
-                tab === t
-                  ? "border-accent text-text-primary"
-                  : "border-transparent text-text-muted hover:text-text-secondary"
-              }`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
+          <TabsContent value="activity" className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            {leadDetailId && <LeadActivity leadId={leadDetailId} />}
+          </TabsContent>
 
-        {tab === "activity" ? (
-          <div className="flex-1 overflow-y-auto pr-2">
-            <LeadActivity leadId={leadDetailId} />
-          </div>
-        ) : isLoading ? (
-          <div className="flex justify-center items-center h-48">
-            <div className="spinner w-8 h-8" />
-          </div>
-        ) : !lead ? (
-          <div className="text-center text-text-muted p-8">
-            {isError ? "Couldn't load this lead. Close and try again." : "Lead not found."}
-          </div>
-        ) : (
-          <div className="flex-1 overflow-y-auto pr-2">
-            {/* Photo */}
-            <ShopAvatar
-              name={shop?.shop_name || "Unknown Business"}
-              thumbnailUrl={shop?.thumbnail_url}
-              serpapiThumbnail={shop?.serpapi_thumbnail}
-              colorKey={shop?.niche}
-              variant="banner"
-              className="w-full h-40 sm:h-48 rounded-xl mb-4"
-            />
-
-            {/* Header */}
-            <div className="mb-6">
-              <h2 className="text-2xl font-bold text-text-primary mb-2">
-                {shop?.shop_name || "Unknown Business"}
-              </h2>
-              {shop && (
-                <a
-                  href={googleMapsUrl({ ...shop, place_id: shop.place_id ?? lead.place_id })}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-testid="maps-link"
-                  className="inline-flex items-center gap-1.5 text-sm text-accent hover:underline mb-3"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" /> Open in Google Maps
-                </a>
-              )}
-              <div className="flex flex-wrap gap-2 text-sm">
-                <span className="px-2.5 py-1 rounded-full bg-accent/10 text-accent font-medium flex items-center gap-1.5">
-                  <Flame className="w-4 h-4" /> Heat: {lead.heat_score}
-                </span>
-                <span className="px-2.5 py-1 rounded-full bg-glass-bg border border-glass-border text-text-secondary flex items-center gap-1.5 capitalize">
-                  Status: {lead.status}
-                </span>
-                <span className="px-2.5 py-1 rounded-full bg-glass-bg border border-glass-border text-text-secondary flex items-center gap-1.5">
-                  <Calendar className="w-4 h-4" /> Added: {format(new Date(lead.created_at), "MMM d, yyyy")}
-                </span>
+          <TabsContent value="details" className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            {isLoading ? (
+              <div className="space-y-4">
+                <Skeleton className="h-44 w-full rounded-xl" />
+                <Skeleton className="h-6 w-2/3" />
+                <Skeleton className="h-24 w-full" />
               </div>
-            </div>
+            ) : !lead ? (
+              <p className="p-8 text-center text-sm text-muted-foreground">
+                {isError ? "Couldn't load this lead. Close and try again." : "Lead not found."}
+              </p>
+            ) : (
+              <div className="space-y-5">
+                <ShopAvatar
+                  name={name}
+                  thumbnailUrl={shop?.thumbnail_url}
+                  serpapiThumbnail={shop?.serpapi_thumbnail}
+                  colorKey={shop?.niche}
+                  variant="banner"
+                  className="h-44 w-full rounded-xl"
+                />
 
-            {/* Tags */}
-            <LeadTagsEditor
-              leadId={lead.id}
-              tags={lead.tags ?? []}
-              assignedTo={lead.assigned_to ?? null}
-            />
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold",
+                        getHeatScoreClass(lead.heat_score)
+                      )}
+                    >
+                      <Flame className="size-3.5" /> Heat {lead.heat_score}
+                    </span>
+                    <Badge variant="secondary" className="capitalize">
+                      {lead.status}
+                    </Badge>
+                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                      <Calendar className="size-3.5" /> Added {format(new Date(lead.created_at), "MMM d, yyyy")}
+                    </span>
+                  </div>
 
-            {/* AI Reasoning */}
-            {lead.reasoning && (
-              <div className="mb-6 bg-accent/5 border border-accent/20 rounded-lg p-4">
-                <h3 className="text-xs font-bold text-accent uppercase tracking-wider mb-2 flex items-center gap-2">
-                  <Flame className="w-3.5 h-3.5" /> AI Analysis
-                </h3>
-                <p className="text-sm text-text-secondary leading-relaxed italic">
-                  &quot;{lead.reasoning}&quot;
-                </p>
-              </div>
-            )}
+                  <div className="flex flex-wrap gap-2">
+                    {shop?.phone && (
+                      <Button asChild size="sm">
+                        <a href={`tel:${shop.phone.replace(/[^\d+]/g, "")}`}>
+                          <Phone className="size-3.5" /> Call
+                        </a>
+                      </Button>
+                    )}
+                    <Button variant="secondary" size="sm" onClick={() => openPitchModal(lead.id)}>
+                      <Sparkles className="size-3.5" /> AI pitch
+                    </Button>
+                    {shop && (
+                      <Button asChild variant="outline" size="sm" data-testid="maps-link-btn">
+                        <a
+                          href={googleMapsUrl({ ...shop, place_id: shop.place_id ?? lead.place_id })}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          data-testid="maps-link"
+                        >
+                          <ExternalLink className="size-3.5" /> Open in Google Maps
+                        </a>
+                      </Button>
+                    )}
+                  </div>
+                </div>
 
-            {/* Shop Details Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-              {/* Contact Info */}
-              <div className="space-y-4 glass-card p-4 bg-background/50">
-                <h3 className="text-sm font-semibold text-text-primary border-b border-glass-border pb-2 mb-3">
-                  Contact Information
-                </h3>
-                
-                {shop?.phone && (
-                  <div className="flex items-start gap-3">
-                    <Phone className="w-4 h-4 text-text-muted mt-0.5" />
-                    <div>
-                      <p className="text-xs text-text-muted mb-0.5">Phone</p>
-                      <p className="text-sm font-medium text-text-primary">
-                        {shop.phone ? (
-                          <a
-                            href={`tel:${shop.phone.replace(/[^\d+]/g, "")}`}
-                            className="hover:text-accent"
-                          >
-                            {formatPhone(shop.phone)}
-                          </a>
-                        ) : (
-                          formatPhone(shop.phone)
-                        )}
-                      </p>
-                    </div>
+                <LeadTagsEditor leadId={lead.id} tags={lead.tags ?? []} assignedTo={lead.assigned_to ?? null} />
+
+                {lead.reasoning && (
+                  <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
+                    <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
+                      <Flame className="size-3.5" /> Why this score
+                    </h3>
+                    <p className="text-sm leading-relaxed text-foreground">{lead.reasoning}</p>
                   </div>
                 )}
-                
-                {shop?.website && (
-                  <div className="flex items-start gap-3">
-                    <Globe className="w-4 h-4 text-text-muted mt-0.5" />
-                    <div>
-                      <p className="text-xs text-text-muted mb-0.5">Website</p>
-                      <a href={shop.website.startsWith('http') ? shop.website : `https://${shop.website}`} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-accent hover:underline break-all">
+
+                <div className="space-y-4 rounded-lg border p-4">
+                  <h3 className="text-sm font-semibold">Contact</h3>
+                  {shop?.phone && (
+                    <InfoRow icon={Phone} label="Phone">
+                      <a href={`tel:${shop.phone.replace(/[^\d+]/g, "")}`} className="hover:text-primary">
+                        {formatPhone(shop.phone)}
+                      </a>
+                    </InfoRow>
+                  )}
+                  {shop?.website && (
+                    <InfoRow icon={Globe} label="Website">
+                      <a
+                        href={shop.website.startsWith("http") ? shop.website : `https://${shop.website}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="break-all text-primary hover:underline"
+                      >
                         {shop.website}
                       </a>
-                    </div>
-                  </div>
-                )}
-                
-                {shop?.address && (
-                  <div className="flex items-start gap-3">
-                    <MapPin className="w-4 h-4 text-text-muted mt-0.5" />
-                    <div>
-                      <p className="text-xs text-text-muted mb-0.5">Address</p>
-                      <p className="text-sm font-medium text-text-primary">{shop.address}</p>
-                    </div>
-                  </div>
-                )}
+                    </InfoRow>
+                  )}
+                  {shop?.address && (
+                    <InfoRow icon={MapPin} label="Address">
+                      {shop.address}
+                    </InfoRow>
+                  )}
+                  {!shop?.phone && !shop?.website && !shop?.address && (
+                    <p className="text-sm text-muted-foreground">No contact details were found for this business.</p>
+                  )}
+                </div>
+
+                <div className="space-y-4 rounded-lg border p-4">
+                  <h3 className="text-sm font-semibold">Reputation</h3>
+                  {shop?.rating != null && (
+                    <InfoRow icon={Star} label="Google rating">
+                      {shop.rating} / 5.0{" "}
+                      <span className="font-normal text-muted-foreground">({shop.review_count} reviews)</span>
+                    </InfoRow>
+                  )}
+                  {shop && (
+                    <InfoRow icon={Clock} label="Business status">
+                      {shop.is_active ? "Operating" : "Closed / inactive"}
+                    </InfoRow>
+                  )}
+                </div>
               </div>
-
-              {/* Reputation & Metadata */}
-              <div className="space-y-4 glass-card p-4 bg-background/50">
-                <h3 className="text-sm font-semibold text-text-primary border-b border-glass-border pb-2 mb-3">
-                  Reputation & Details
-                </h3>
-
-                {shop?.rating != null && (
-                  <div className="flex items-start gap-3">
-                    <Star className="w-4 h-4 text-warning mt-0.5" />
-                    <div>
-                      <p className="text-xs text-text-muted mb-0.5">Google Rating</p>
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-sm font-medium text-text-primary">{shop.rating} / 5.0</span>
-                        <span className="text-xs text-text-muted">({shop.review_count} reviews)</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {shop && (
-                  <div className="flex items-start gap-3">
-                    <Clock className="w-4 h-4 text-text-muted mt-0.5" />
-                    <div>
-                      <p className="text-xs text-text-muted mb-0.5">Business Status</p>
-                      <p className="text-sm font-medium text-text-primary">
-                        {shop.is_active ? "Operating" : "Closed / inactive"}
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+            )}
+          </TabsContent>
+        </Tabs>
+      </SheetContent>
+    </Sheet>
   );
 }

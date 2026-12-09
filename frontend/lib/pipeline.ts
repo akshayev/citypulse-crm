@@ -38,7 +38,7 @@ export const STAGE: Record<
   RunStatus,
   { label: string; cls: string; active: boolean; pct: number }
 > = {
-  queued: { label: "Queued", cls: "text-text-muted", active: true, pct: 8 },
+  queued: { label: "Queued", cls: "text-muted-foreground", active: true, pct: 8 },
   bronze: { label: "Scraping…", cls: "text-info", active: true, pct: 30 },
   silver: { label: "Cleaning…", cls: "text-info", active: true, pct: 60 },
   gold: { label: "Scoring…", cls: "text-warning", active: true, pct: 85 },

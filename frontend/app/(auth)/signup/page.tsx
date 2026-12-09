@@ -1,11 +1,16 @@
 "use client";
 
+import { Spinner } from "@/components/ui/spinner";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { AuthCard } from "@/components/shell/brand";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
 import { authErrorMessage } from "@/lib/supabase/auth-errors";
 
@@ -85,59 +90,31 @@ export default function SignupPage() {
   }
 
   return (
-    <main className="flex-1 flex items-center justify-center p-8">
-      <div className="glass-card p-10 max-w-md w-full animate-fade-in">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-br from-accent to-accent-light mb-3">
-            <svg
-              className="w-6 h-6 text-white"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2}
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M13 10V3L4 14h7v7l9-11h-7z"
-              />
-            </svg>
-          </div>
-          <h1 className="text-2xl font-bold text-text-primary">
-            Create Account
-          </h1>
-          <p className="text-text-secondary text-sm mt-1">
-            Join the CityPulse CRM platform
-          </p>
-        </div>
+    <AuthCard title="Create Account" subtitle="Join the CityPulse CRM platform">
 
         {/* Form */}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
           {serverError && (
-            <div className="p-3 rounded-lg bg-danger/10 border border-danger/20 text-danger text-sm">
+            <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm">
               {serverError}
             </div>
           )}
 
           {/* Full Name */}
           <div>
-            <label
-              htmlFor="signup-name"
-              className="block text-sm font-medium text-text-secondary mb-1.5"
-            >
+            <Label htmlFor="signup-name">
               Full Name
-            </label>
-            <input
+            </Label>
+            <Input
               id="signup-name"
               type="text"
               autoComplete="name"
-              className="glass-input w-full px-4 py-2.5 text-sm"
+              
               placeholder="John Doe"
               {...register("fullName")}
             />
             {errors.fullName && (
-              <p className="text-danger text-xs mt-1.5">
+              <p className="text-destructive text-xs mt-1.5">
                 {errors.fullName.message}
               </p>
             )}
@@ -145,22 +122,19 @@ export default function SignupPage() {
 
           {/* Email */}
           <div>
-            <label
-              htmlFor="signup-email"
-              className="block text-sm font-medium text-text-secondary mb-1.5"
-            >
+            <Label htmlFor="signup-email">
               Email
-            </label>
-            <input
+            </Label>
+            <Input
               id="signup-email"
               type="email"
               autoComplete="email"
-              className="glass-input w-full px-4 py-2.5 text-sm"
+              
               placeholder="you@company.com"
               {...register("email")}
             />
             {errors.email && (
-              <p className="text-danger text-xs mt-1.5">
+              <p className="text-destructive text-xs mt-1.5">
                 {errors.email.message}
               </p>
             )}
@@ -168,22 +142,19 @@ export default function SignupPage() {
 
           {/* Password */}
           <div>
-            <label
-              htmlFor="signup-password"
-              className="block text-sm font-medium text-text-secondary mb-1.5"
-            >
+            <Label htmlFor="signup-password">
               Password
-            </label>
-            <input
+            </Label>
+            <Input
               id="signup-password"
               type="password"
               autoComplete="new-password"
-              className="glass-input w-full px-4 py-2.5 text-sm"
+              
               placeholder="••••••••"
               {...register("password")}
             />
             {errors.password && (
-              <p className="text-danger text-xs mt-1.5">
+              <p className="text-destructive text-xs mt-1.5">
                 {errors.password.message}
               </p>
             )}
@@ -191,49 +162,41 @@ export default function SignupPage() {
 
           {/* Confirm Password */}
           <div>
-            <label
-              htmlFor="signup-confirm"
-              className="block text-sm font-medium text-text-secondary mb-1.5"
-            >
+            <Label htmlFor="signup-confirm">
               Confirm Password
-            </label>
-            <input
+            </Label>
+            <Input
               id="signup-confirm"
               type="password"
               autoComplete="new-password"
-              className="glass-input w-full px-4 py-2.5 text-sm"
+              
               placeholder="••••••••"
               {...register("confirmPassword")}
             />
             {errors.confirmPassword && (
-              <p className="text-danger text-xs mt-1.5">
+              <p className="text-destructive text-xs mt-1.5">
                 {errors.confirmPassword.message}
               </p>
             )}
           </div>
 
           {/* Submit */}
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="btn-primary w-full flex items-center justify-center gap-2 text-sm"
-          >
-            {isLoading && <span className="spinner" />}
+          <Button type="submit" disabled={isLoading} className="w-full">
+            {isLoading && <Spinner className="text-primary-foreground" />}
             {isLoading ? "Creating account..." : "Create Account"}
-          </button>
+          </Button>
         </form>
 
         {/* Footer */}
-        <p className="text-center text-text-muted text-sm mt-6">
+        <p className="text-center text-muted-foreground text-sm mt-6">
           Already have an account?{" "}
           <Link
             href="/login"
-            className="text-accent hover:text-accent-light transition-colors"
+            className="font-medium text-primary hover:underline"
           >
             Sign in
           </Link>
         </p>
-      </div>
-    </main>
+    </AuthCard>
   );
 }

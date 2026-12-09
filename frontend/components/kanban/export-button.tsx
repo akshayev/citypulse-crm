@@ -1,5 +1,7 @@
 "use client";
 
+import { Spinner } from "@/components/ui/spinner";
+import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
@@ -94,13 +96,9 @@ export function ExportButton() {
   }
 
   return (
-    <button
-      onClick={handleExport}
-      disabled={busy}
-      className="btn-ghost flex items-center gap-2 text-sm disabled:opacity-50"
-    >
-      {busy ? <span className="spinner" /> : <Download className="w-4 h-4" />}
+    <Button variant="outline" onClick={handleExport} disabled={busy}>
+      {busy ? <Spinner /> : <Download className="size-4" />}
       Export CSV
-    </button>
+    </Button>
   );
 }

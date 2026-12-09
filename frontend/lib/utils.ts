@@ -12,9 +12,12 @@ export function cn(...inputs: ClassValue[]) {
  * Get the heat score color class based on score value.
  */
 export function getHeatScoreClass(score: number): string {
-  if (score >= 70) return "heat-hot";
-  if (score >= 40) return "heat-warm";
-  return "heat-cold";
+  // Hot is orange (not red: red means error / Lost); warm amber; cold slate-blue.
+  if (score >= 70)
+    return "bg-orange-100 text-orange-800 dark:bg-orange-500/20 dark:text-orange-300";
+  if (score >= 40)
+    return "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300";
+  return "bg-slate-100 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300";
 }
 
 /**

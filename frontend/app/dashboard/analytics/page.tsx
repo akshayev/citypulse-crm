@@ -2,6 +2,7 @@
 
 export const dynamic = "force-dynamic";
 
+import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
 import { useRole } from "@/lib/hooks/use-role";
@@ -91,19 +92,12 @@ export default function AnalyticsPage() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div>
-        <h1 className="text-xl font-bold text-text-primary">Analytics</h1>
-        <p className="text-sm text-text-secondary mt-0.5">
-          Overview of your CRM performance and API usage
-        </p>
-      </div>
+      <p className="text-sm text-muted-foreground">Overview of your CRM performance and API usage.</p>
 
       {leadsError && (
-        <div className="glass-card p-4 text-sm text-text-secondary flex items-center justify-between">
+        <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-4 text-sm text-muted-foreground flex items-center justify-between">
           <span>Couldn&apos;t load lead statistics, so the numbers below may be wrong.</span>
-          <button onClick={() => refetchLeads()} className="btn-ghost text-xs">
-            Retry
-          </button>
+          <Button variant="outline" size="sm" onClick={() => refetchLeads()}>Retry</Button>
         </div>
       )}
 
@@ -131,14 +125,14 @@ export default function AnalyticsPage() {
           icon={AlertTriangle}
           label="Lost"
           value={lostLeads}
-          color="text-danger"
+          color="text-destructive"
         />
       </div>
 
       {/* Pipeline Breakdown */}
-      <div className="glass-card p-6">
-        <h2 className="text-sm font-semibold text-text-primary mb-4 flex items-center gap-2">
-          <BarChart3 className="w-4 h-4 text-accent" />
+      <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6">
+        <h2 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
+          <BarChart3 className="w-4 h-4 text-primary" />
           Pipeline Breakdown
         </h2>
         <div className="grid grid-cols-4 gap-4">
@@ -150,7 +144,7 @@ export default function AnalyticsPage() {
             color="bg-warning"
           />
           <PipelineBar label="Won" count={wonLeads} total={totalLeads} color="bg-success" />
-          <PipelineBar label="Lost" count={lostLeads} total={totalLeads} color="bg-danger" />
+          <PipelineBar label="Lost" count={lostLeads} total={totalLeads} color="bg-destructive" />
         </div>
       </div>
 
@@ -158,9 +152,9 @@ export default function AnalyticsPage() {
       {isAdmin && (
         <>
       {/* API Usage / FinOps Budget Meter */}
-      <div className="glass-card p-6">
-        <h2 className="text-sm font-semibold text-text-primary mb-4 flex items-center gap-2">
-          <Zap className="w-4 h-4 text-accent" />
+      <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6">
+        <h2 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
+          <Zap className="w-4 h-4 text-primary" />
           API Budget (Today)
         </h2>
 
@@ -168,25 +162,25 @@ export default function AnalyticsPage() {
           {/* Gemini Usage */}
           <div>
             <div className="flex justify-between text-xs mb-1.5">
-              <span className="text-text-secondary">Gemini AI Calls</span>
-              <span className="text-text-primary font-mono">
+              <span className="text-muted-foreground">Gemini AI Calls</span>
+              <span className="text-foreground font-mono">
                 {geminiUsage}/{geminiLimit}
               </span>
             </div>
-            <div className="h-2.5 bg-glass-bg rounded-full overflow-hidden">
+            <div className="h-2.5 bg-muted/50 rounded-full overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-500 ${
                   geminiPercent >= 90
-                    ? "bg-danger"
+                    ? "bg-destructive"
                     : geminiPercent >= 70
                     ? "bg-warning"
-                    : "bg-accent"
+                    : "bg-primary"
                 }`}
                 style={{ width: `${Math.min(geminiPercent, 100)}%` }}
               />
             </div>
             {geminiPercent >= 90 && (
-              <p className="text-xs text-danger mt-1.5 flex items-center gap-1">
+              <p className="text-xs text-destructive mt-1.5 flex items-center gap-1">
                 <AlertTriangle className="w-3 h-3" />
                 {geminiPercent >= 100
                   ? "Quota exhausted — AI features disabled"
@@ -198,14 +192,14 @@ export default function AnalyticsPage() {
           {/* Scraper Usage */}
           <div>
             <div className="flex justify-between text-xs mb-1.5">
-              <span className="text-text-secondary">Scraper Runs</span>
-              <span className="text-text-primary font-mono">
+              <span className="text-muted-foreground">Scraper Runs</span>
+              <span className="text-foreground font-mono">
                 {usage?.scraper_runs || 0}/{usage?.scraper_limit || 20}
               </span>
             </div>
-            <div className="h-2.5 bg-glass-bg rounded-full overflow-hidden">
+            <div className="h-2.5 bg-muted/50 rounded-full overflow-hidden">
               <div
-                className="h-full rounded-full bg-accent transition-all duration-500"
+                className="h-full rounded-full bg-primary transition-all duration-500"
                 style={{
                   width: `${Math.min(
                     ((usage?.scraper_runs || 0) / (usage?.scraper_limit || 20)) *
@@ -220,9 +214,9 @@ export default function AnalyticsPage() {
       </div>
 
       {/* Pipeline Health / Observability (last N days) */}
-      <div className="glass-card p-6">
-        <h2 className="text-sm font-semibold text-text-primary mb-4 flex items-center gap-2">
-          <Activity className="w-4 h-4 text-accent" />
+      <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6">
+        <h2 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
+          <Activity className="w-4 h-4 text-primary" />
           Pipeline Health (last {metrics?.window_days ?? 30} days)
         </h2>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
@@ -252,14 +246,14 @@ export default function AnalyticsPage() {
             sub={`${metrics?.totals?.gemini_calls ?? 0} + ${metrics?.totals?.groq_calls ?? 0} calls`}
           />
         </div>
-        <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-xs text-text-secondary">
+        <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
           <span>
             DNC blocked:{" "}
-            <b className="text-text-primary">{metrics?.totals?.blocked ?? 0}</b>
+            <b className="text-foreground">{metrics?.totals?.blocked ?? 0}</b>
           </span>
           <span>
             DQ rejected:{" "}
-            <b className="text-text-primary">{metrics?.totals?.dq_failed ?? 0}</b>
+            <b className="text-foreground">{metrics?.totals?.dq_failed ?? 0}</b>
           </span>
           <span>
             DLQ pending:{" "}
@@ -270,7 +264,7 @@ export default function AnalyticsPage() {
             <b className="text-info">{dlq?.by_status?.retrying ?? 0}</b>
           </span>
           <span>
-            DLQ failed: <b className="text-danger">{dlq?.by_status?.failed ?? 0}</b>
+            DLQ failed: <b className="text-destructive">{dlq?.by_status?.failed ?? 0}</b>
           </span>
           <span>
             DLQ resolved:{" "}
@@ -294,10 +288,10 @@ function MiniStat({
   sub?: string;
 }) {
   return (
-    <div className="glass-card p-4">
-      <p className="text-lg font-bold text-text-primary">{value}</p>
-      <p className="text-xs text-text-secondary">{label}</p>
-      {sub && <p className="text-[10px] text-text-muted mt-0.5">{sub}</p>}
+    <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-4">
+      <p className="text-lg font-bold text-foreground">{value}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
+      {sub && <p className="text-[10px] text-muted-foreground mt-0.5">{sub}</p>}
     </div>
   );
 }
@@ -314,14 +308,14 @@ function StatCard({
   color: string;
 }) {
   return (
-    <div className="glass-card p-5">
+    <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-5">
       <div className="flex items-center gap-3">
-        <div className={`p-2 rounded-lg bg-glass-bg ${color}`}>
+        <div className={`p-2 rounded-lg bg-muted/50 ${color}`}>
           <Icon className="w-4 h-4" />
         </div>
         <div>
-          <p className="text-2xl font-bold text-text-primary">{value}</p>
-          <p className="text-xs text-text-secondary">{label}</p>
+          <p className="text-2xl font-bold text-foreground">{value}</p>
+          <p className="text-xs text-muted-foreground">{label}</p>
         </div>
       </div>
     </div>
@@ -343,15 +337,15 @@ function PipelineBar({
 
   return (
     <div className="text-center">
-      <p className="text-lg font-bold text-text-primary">{count}</p>
-      <p className="text-xs text-text-secondary mb-2">{label}</p>
-      <div className="h-1.5 bg-glass-bg rounded-full overflow-hidden">
+      <p className="text-lg font-bold text-foreground">{count}</p>
+      <p className="text-xs text-muted-foreground mb-2">{label}</p>
+      <div className="h-1.5 bg-muted/50 rounded-full overflow-hidden">
         <div
           className={`h-full rounded-full ${color} transition-all duration-500`}
           style={{ width: `${percent}%` }}
         />
       </div>
-      <p className="text-xs text-text-muted mt-1">{percent}%</p>
+      <p className="text-xs text-muted-foreground mt-1">{percent}%</p>
     </div>
   );
 }

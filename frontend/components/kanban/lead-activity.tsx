@@ -1,5 +1,8 @@
 "use client";
 
+import { Spinner } from "@/components/ui/spinner";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
@@ -75,37 +78,34 @@ export function LeadActivity({ leadId }: { leadId: string }) {
     <div className="flex flex-col">
       {/* Note composer */}
       <form onSubmit={submitNote} className="mb-5">
-        <textarea
+        <Textarea
           value={note}
           onChange={(e) => setNote(e.target.value)}
           rows={2}
           maxLength={2000}
-          placeholder="Add a note about this lead..."
-          className="glass-input w-full px-3 py-2 text-sm resize-none"
+          aria-label="Note"
+          placeholder="Add a note about this lead…"
+          className="resize-none"
         />
         <div className="flex justify-end mt-2">
-          <button
-            type="submit"
-            disabled={addNote.isPending || !note.trim()}
-            className="btn-primary flex items-center gap-2 text-sm disabled:opacity-50"
-          >
-            {addNote.isPending && <span className="spinner" />}
+          <Button type="submit" size="sm" disabled={addNote.isPending || !note.trim()}>
+            {addNote.isPending && <Spinner className="text-primary-foreground" />}
             Add note
-          </button>
+          </Button>
         </div>
       </form>
 
       {/* Timeline */}
       {isLoading ? (
         <div className="flex justify-center py-8">
-          <div className="spinner w-6 h-6" />
+          <Spinner className="size-6" />
         </div>
       ) : isError ? (
-        <p className="text-sm text-text-muted text-center py-8">
+        <p className="text-sm text-muted-foreground text-center py-8">
           Couldn&apos;t load the activity. Close the lead and open it again.
         </p>
       ) : activity.length === 0 ? (
-        <p className="text-sm text-text-muted text-center py-8">
+        <p className="text-sm text-muted-foreground text-center py-8">
           No activity yet. Status changes and notes will appear here.
         </p>
       ) : (
@@ -114,14 +114,14 @@ export function LeadActivity({ leadId }: { leadId: string }) {
             const Icon = ICONS[a.type] ?? MessageSquare;
             return (
               <li key={a.id} className="flex gap-3">
-                <div className="w-7 h-7 shrink-0 rounded-full bg-glass-bg border border-glass-border flex items-center justify-center">
-                  <Icon className="w-3.5 h-3.5 text-accent" />
+                <div className="flex size-7 shrink-0 items-center justify-center rounded-full border bg-muted">
+                  <Icon className="w-3.5 h-3.5 text-primary" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm text-text-primary whitespace-pre-wrap break-words">
+                  <p className="text-sm text-foreground whitespace-pre-wrap break-words">
                     {a.content}
                   </p>
-                  <p className="text-xs text-text-muted mt-0.5">
+                  <p className="text-xs text-muted-foreground mt-0.5">
                     {formatDistanceToNow(new Date(a.created_at), {
                       addSuffix: true,
                     })}

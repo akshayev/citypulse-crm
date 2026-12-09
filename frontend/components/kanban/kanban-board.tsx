@@ -1,5 +1,6 @@
 "use client";
 
+import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useCallback, useState } from "react";
 import {
   DndContext,
@@ -22,6 +23,8 @@ import { createClient, createRealtimeClient } from "@/lib/supabase/client";
 import { useKanbanStore } from "@/store/kanban-store";
 import { KanbanColumn } from "./kanban-column";
 import { KanbanCard } from "./kanban-card";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 /**
  * Lead type from crm_leads + cleaned_shops join
@@ -54,10 +57,10 @@ export interface Lead {
 }
 
 const COLUMNS = [
-  { id: "new", title: "New Leads", color: "var(--color-kanban-new)" },
-  { id: "contacting", title: "Contacting", color: "var(--color-kanban-contacting)" },
-  { id: "won", title: "Won", color: "var(--color-kanban-won)" },
-  { id: "lost", title: "Lost", color: "var(--color-kanban-lost)" },
+  { id: "new", title: "New", tint: "var(--stage-new)", dot: "bg-blue-500" },
+  { id: "contacting", title: "Contacting", tint: "var(--stage-contacting)", dot: "bg-amber-500" },
+  { id: "won", title: "Won", tint: "var(--stage-won)", dot: "bg-emerald-500" },
+  { id: "lost", title: "Lost", tint: "var(--stage-lost)", dot: "bg-zinc-400" },
 ] as const;
 
 /**
@@ -84,11 +87,17 @@ export function KanbanBoard() {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+    // Space starts/ends a keyboard drag; Enter is left free to open the lead.
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+      keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space"] },
+    })
   );
 
   // Pagination state
   const [limit, setLimit] = useState(50);
+  // Phones show one stage at a time.
+  const [mobileStage, setMobileStage] = useState<(typeof COLUMNS)[number]["id"]>("new");
   const { isAdmin } = useRole();
 
   // Fetch all leads (paginated globally), ordered per the chosen sort mode.
@@ -240,6 +249,13 @@ export function KanbanBoard() {
     };
   }, [queryClient]);
 
+  // Move without dragging (phones / keyboard): same mutation as a drop.
+  const handleMove = useCallback(
+    (leadId: string, status: Lead["status"], assignedTo: string | null) =>
+      moveLead.mutate({ leadId, newStatus: status, currentAssignedTo: assignedTo }),
+    [moveLead]
+  );
+
   // Drag handlers
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
@@ -278,7 +294,7 @@ export function KanbanBoard() {
   if (isLoading && leads.length === 0) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="spinner w-8 h-8" />
+        <Spinner className="size-8" />
       </div>
     );
   }
@@ -287,15 +303,13 @@ export function KanbanBoard() {
   if (isError && leads.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-64 text-center px-6">
-        <p className="text-sm font-medium text-text-primary">
+        <p className="text-sm font-medium text-foreground">
           Couldn&apos;t load your leads
         </p>
-        <p className="text-xs text-text-muted mt-1">
+        <p className="text-xs text-muted-foreground mt-1">
           Check your connection and try again.
         </p>
-        <button onClick={() => refetch()} className="btn-primary text-sm mt-4">
-          Retry
-        </button>
+        <Button onClick={() => refetch()} className="mt-4">Retry</Button>
       </div>
     );
   }
@@ -304,27 +318,24 @@ export function KanbanBoard() {
   if (!isLoading && leads.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-center px-6 animate-fade-in">
-        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-accent to-accent-light flex items-center justify-center mb-5">
-          <Flame className="w-7 h-7 text-white" />
+        <div className="mb-5 flex size-14 items-center justify-center rounded-2xl bg-primary/10">
+          <Flame className="size-7 text-primary" />
         </div>
-        <h2 className="text-lg font-bold text-text-primary">
+        <h2 className="text-lg font-bold text-foreground">
           {isAdmin
             ? "Your pipeline is empty — let's find some leads"
             : "No leads yet"}
         </h2>
-        <p className="text-sm text-text-secondary mt-2 max-w-md">
+        <p className="text-sm text-muted-foreground mt-2 max-w-md">
           {isAdmin
             ? "Run a scrape for a city and niche. CityPulse pulls local businesses, cleans them, and AI-scores each one so the hottest leads land in New Leads, ready to work."
             : "Your admin runs the scrapes. New leads appear here automatically as soon as they are scored."}
         </p>
         {isAdmin && (
-          <button
-            onClick={openScrapeModal}
-            className="btn-primary flex items-center gap-2 text-sm mt-6"
-          >
-            <Plus className="w-4 h-4" />
+          <Button onClick={openScrapeModal} className="mt-6">
+            <Plus className="size-4" />
             Run your first scrape
-          </button>
+          </Button>
         )}
       </div>
     );
@@ -354,7 +365,7 @@ export function KanbanBoard() {
     <div className="flex flex-col h-full">
       {realtimeDown && (
         <div className="mb-2 text-xs text-warning bg-warning/10 border border-warning/20 rounded-lg px-3 py-1.5 flex items-center gap-2">
-          <span className="spinner w-3 h-3 border-2" />
+          <Spinner className="size-3" />
           Reconnecting… live updates paused (refreshing periodically)
         </div>
       )}
@@ -364,14 +375,47 @@ export function KanbanBoard() {
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >
-        <div className="flex gap-4 flex-1 overflow-x-auto pb-4 items-start">
+        {/* Phones: stage switcher (one column at a time) */}
+        <div
+          role="tablist"
+          aria-label="Pipeline stage"
+          className="sticky top-0 z-10 mb-3 grid grid-cols-4 gap-1 rounded-lg bg-muted p-1 md:hidden"
+        >
+          {COLUMNS.map((c) => {
+            const count = filteredLeads.filter((l) => l.status === c.id).length;
+            return (
+              <button
+                key={c.id}
+                role="tab"
+                aria-selected={mobileStage === c.id}
+                onClick={() => setMobileStage(c.id)}
+                className={cn(
+                  "rounded-md px-1 py-1.5 text-xs transition-colors",
+                  mobileStage === c.id
+                    ? "bg-card font-medium text-foreground shadow-sm"
+                    : "text-muted-foreground"
+                )}
+              >
+                {c.title} <span className="tabular-nums">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-1 items-start gap-3 overflow-x-auto pb-4">
           {COLUMNS.map((column) => (
             <KanbanColumn
               key={column.id}
               id={column.id}
               title={column.title}
-              color={column.color}
+              tint={column.tint}
+              dot={column.dot}
               leads={filteredLeads.filter((l) => l.status === column.id)}
+              onMove={handleMove}
+              className={cn(
+                "w-full",
+                mobileStage === column.id ? "flex" : "hidden md:flex"
+              )}
             />
           ))}
         </div>
@@ -379,7 +423,7 @@ export function KanbanBoard() {
         {/* Drag Overlay — floating card during drag */}
         <DragOverlay>
           {activeLead ? (
-            <div className="kanban-card-dragging">
+            <div className="rotate-1">
               <KanbanCard lead={activeLead} isDragging />
             </div>
           ) : null}
@@ -389,14 +433,10 @@ export function KanbanBoard() {
       {/* Pagination / Load More */}
       {leads.length >= limit && (
         <div className="py-4 flex justify-center shrink-0">
-          <button
-            onClick={() => setLimit((l) => l + 50)}
-            disabled={isLoading}
-            className="px-4 py-2 text-sm font-medium text-text-secondary bg-glass-bg border border-glass-border hover:bg-glass-hover rounded-lg transition-colors flex items-center gap-2"
-          >
-            {isLoading && <div className="spinner w-4 h-4 border-2" />}
-            Load More Leads
-          </button>
+          <Button variant="outline" onClick={() => setLimit((l) => l + 50)} disabled={isLoading}>
+            {isLoading && <Spinner className="size-4" />}
+            Load more leads
+          </Button>
         </div>
       )}
     </div>

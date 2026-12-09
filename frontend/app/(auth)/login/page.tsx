@@ -1,11 +1,16 @@
 "use client";
 
+import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { AuthCard } from "@/components/shell/brand";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
 import { authErrorMessage, isNetworkError } from "@/lib/supabase/auth-errors";
 
@@ -96,30 +101,7 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex-1 flex items-center justify-center p-8">
-      <div className="glass-card p-10 max-w-md w-full animate-fade-in">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-br from-accent to-accent-light mb-3">
-            <svg
-              className="w-6 h-6 text-white"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2}
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M13 10V3L4 14h7v7l9-11h-7z"
-              />
-            </svg>
-          </div>
-          <h1 className="text-2xl font-bold text-text-primary">Welcome back</h1>
-          <p className="text-text-secondary text-sm mt-1">
-            Sign in to your CityPulse CRM
-          </p>
-        </div>
+    <AuthCard title="Welcome back" subtitle="Sign in to your CityPulse CRM">
 
         {/* Form */}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
@@ -135,90 +117,79 @@ export default function LoginPage() {
                   Resend confirmation email
                 </button>
               )}
-              {resendMsg && <p className="text-text-secondary">{resendMsg}</p>}
+              {resendMsg && <p className="text-muted-foreground">{resendMsg}</p>}
             </div>
           )}
 
           {serverError && (
-            <div className="p-3 rounded-lg bg-danger/10 border border-danger/20 text-danger text-sm">
+            <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm">
               {serverError}
             </div>
           )}
 
           {/* Email Field */}
           <div>
-            <label
-              htmlFor="login-email"
-              className="block text-sm font-medium text-text-secondary mb-1.5"
-            >
+            <Label htmlFor="login-email">
               Email
-            </label>
-            <input
+            </Label>
+            <Input
               id="login-email"
               type="email"
               autoComplete="email"
-              className="glass-input w-full px-4 py-2.5 text-sm"
+              
               placeholder="you@company.com"
               {...register("email")}
             />
             {errors.email && (
-              <p className="text-danger text-xs mt-1.5">{errors.email.message}</p>
+              <p className="text-destructive text-xs mt-1.5">{errors.email.message}</p>
             )}
           </div>
 
           {/* Password Field */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label
-                htmlFor="login-password"
-                className="block text-sm font-medium text-text-secondary"
-              >
+              <Label htmlFor="login-password">
                 Password
-              </label>
+              </Label>
               <Link
                 href="/forgot-password"
-                className="text-xs text-accent hover:text-accent-light transition-colors"
+                className="text-xs text-primary hover:text-primary transition-colors"
               >
                 Forgot password?
               </Link>
             </div>
-            <input
+            <Input
               id="login-password"
               type="password"
               autoComplete="current-password"
-              className="glass-input w-full px-4 py-2.5 text-sm"
+              
               placeholder="••••••••"
               {...register("password")}
             />
             {errors.password && (
-              <p className="text-danger text-xs mt-1.5">
+              <p className="text-destructive text-xs mt-1.5">
                 {errors.password.message}
               </p>
             )}
           </div>
 
           {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="btn-primary w-full flex items-center justify-center gap-2 text-sm"
-          >
-            {isLoading && <span className="spinner" />}
+          <Button type="submit" disabled={isLoading} className="w-full">
+            {isLoading && <Spinner className="text-primary-foreground" />}
             {isLoading ? "Signing in..." : "Sign In"}
-          </button>
+          </Button>
         </form>
 
         {/* Footer */}
-        <p className="text-center text-text-muted text-sm mt-6">
+        <p className="text-center text-muted-foreground text-sm mt-6">
           Don&apos;t have an account?{" "}
           <Link
             href="/signup"
-            className="text-accent hover:text-accent-light transition-colors"
+            className="font-medium text-primary hover:underline"
           >
             Create one
           </Link>
         </p>
-      </div>
-    </main>
+    </AuthCard>
   );
 }

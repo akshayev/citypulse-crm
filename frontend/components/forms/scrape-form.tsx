@@ -4,11 +4,15 @@ import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { X, Search, Loader2 } from "lucide-react";
+import { Search } from "lucide-react";
 import { useKanbanStore } from "@/store/kanban-store";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { useModalA11y } from "@/lib/hooks/use-modal-a11y";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 /**
  * Scraper Trigger Form — Zod-validated admin form
@@ -91,8 +95,6 @@ export function ScrapeForm() {
     setResult(null);
   }, [closeScrapeModal, reset]);
 
-  const dialogRef = useModalA11y<HTMLDivElement>(scrapeModalOpen, handleClose);
-
   async function onSubmit(data: ScrapeFormData) {
     setIsLoading(true);
     setResult(null);
@@ -129,122 +131,60 @@ export function ScrapeForm() {
     }
   }
 
-  if (!scrapeModalOpen) return null;
+  const field = "w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40";
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
-      onClick={handleClose}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Trigger scrape"
-        tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
-        className="glass-card w-full max-w-md p-6 outline-none"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-2">
-            <Search className="w-5 h-5 text-accent" />
-            <h2 className="text-lg font-bold text-text-primary">
-              Trigger Scrape
-            </h2>
-          </div>
-          <button
-            onClick={handleClose}
-            aria-label="Close"
-            className="p-1.5 rounded-lg hover:bg-glass-hover transition-colors"
-          >
-            <X className="w-4 h-4 text-text-muted" />
-          </button>
-        </div>
+    <Dialog open={scrapeModalOpen} onOpenChange={(o) => !o && handleClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Search className="size-5 text-primary" />
+            New scrape
+          </DialogTitle>
+          <DialogDescription>Find local businesses that are not in your CRM yet.</DialogDescription>
+        </DialogHeader>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-          {/* City */}
-          <div>
-            <label
-              htmlFor="scrape-city"
-              className="block text-sm font-medium text-text-secondary mb-1.5"
-            >
-              City
-            </label>
-            <input
-              id="scrape-city"
-              type="text"
-              className="glass-input w-full px-4 py-2.5 text-sm"
-              placeholder="e.g., Kochi, Mumbai, Bangalore"
-              {...register("city")}
-            />
-            {errors.city && (
-              <p className="text-danger text-xs mt-1.5">{errors.city.message}</p>
-            )}
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="scrape-city">City</Label>
+            <Input id="scrape-city" type="text" placeholder="e.g. Kochi, Mumbai, Bangalore" {...register("city")} />
+            {errors.city && <p className="text-xs text-destructive">{errors.city.message}</p>}
           </div>
 
-          {/* Niche */}
-          <div>
-            <label
-              htmlFor="scrape-niche"
-              className="block text-sm font-medium text-text-secondary mb-1.5"
-            >
-              Business Niche
-            </label>
-            <select
-              id="scrape-niche"
-              className="glass-input w-full px-4 py-2.5 text-sm appearance-none"
-              {...register("niche")}
-            >
-              <option value="" className="bg-background">
-                Select a niche...
-              </option>
+          <div className="space-y-1.5">
+            <Label htmlFor="scrape-niche">Business niche</Label>
+            <select id="scrape-niche" className={field} {...register("niche")}>
+              <option value="">Select a niche…</option>
               {NICHES.map((niche) => (
-                <option key={niche} value={niche} className="bg-background">
+                <option key={niche} value={niche}>
                   {niche.charAt(0).toUpperCase() + niche.slice(1)}
                 </option>
               ))}
             </select>
-            {errors.niche && (
-              <p className="text-danger text-xs mt-1.5">
-                {errors.niche.message}
-              </p>
-            )}
+            {errors.niche && <p className="text-xs text-destructive">{errors.niche.message}</p>}
           </div>
 
-          {/* How many new leads */}
-          <div>
-            <label
-              htmlFor="scrape-target"
-              className="block text-sm font-medium text-text-secondary mb-1.5"
-            >
-              New leads wanted
-            </label>
-            <select
-              id="scrape-target"
-              className="glass-input w-full px-4 py-2.5 text-sm appearance-none"
-              {...register("target")}
-            >
+          <div className="space-y-1.5">
+            <Label htmlFor="scrape-target">New leads wanted</Label>
+            <select id="scrape-target" className={field} {...register("target")}>
               {TARGETS.map((t) => (
-                <option key={t} value={t} className="bg-background">
+                <option key={t} value={t}>
                   {t} new businesses
                 </option>
               ))}
             </select>
-            <p className="text-text-muted text-xs mt-1.5">
-              Only businesses not already in the CRM, rejected or on the DNC list
-              are added. Each run continues where the last one stopped.
+            <p className="text-xs text-muted-foreground">
+              Only businesses not already in the CRM, rejected or on the DNC list are added. Each run continues where
+              the last one stopped.
             </p>
           </div>
 
-          {/* SerpApi budget */}
           <p
             data-testid="serpapi-budget"
-            className={`text-xs rounded-lg px-3 py-2 ${
+            className={`rounded-lg border px-3 py-2 text-xs ${
               noSearchesLeft
-                ? "bg-danger/10 border border-danger/20 text-danger"
-                : "bg-glass-bg border border-glass-border text-text-secondary"
+                ? "border-destructive/30 bg-destructive/10 text-destructive"
+                : "bg-muted/50 text-muted-foreground"
             }`}
           >
             {searchesLeft == null
@@ -254,39 +194,34 @@ export function ScrapeForm() {
                 : `${searchesLeft} of ${searchLimit} Google Maps searches left this month · this run uses up to ${maxSearchesFor(target)}.`}
           </p>
 
-          {/* Result Message */}
           {result && (
             <div
-              className={`p-3 rounded-lg text-sm ${
+              role="alert"
+              className={`rounded-lg border p-3 text-sm ${
                 result.status === "success"
-                  ? "bg-success/10 border border-success/20 text-success"
-                  : "bg-danger/10 border border-danger/20 text-danger"
+                  ? "border-success/30 bg-success/10 text-success"
+                  : "border-destructive/30 bg-destructive/10 text-destructive"
               }`}
             >
               {result.message}
             </div>
           )}
 
-          {/* Submit */}
-          <button
-            type="submit"
-            disabled={isLoading || noSearchesLeft}
-            className="btn-primary w-full flex items-center justify-center gap-2 text-sm"
-          >
+          <Button type="submit" disabled={isLoading || noSearchesLeft} className="w-full">
             {isLoading ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Starting pipeline...
+                <Spinner className="text-primary-foreground" />
+                Starting…
               </>
             ) : (
               <>
-                <Search className="w-4 h-4" />
-                Start Scraping
+                <Search className="size-4" />
+                Start scraping
               </>
             )}
-          </button>
+          </Button>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

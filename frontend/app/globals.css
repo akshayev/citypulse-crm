@@ -1,78 +1,134 @@
 @import "tailwindcss";
 
 /* =============================================================================
-   CityPulse CRM — Design System
-   Source: 06-UI-UX-Guidelines.md
-   
-   Premium Dark Charcoal + Vibrant Teal Glassmorphism
+   CityPulse CRM — Design System (Phase 2)
+   Clean light theme (Linear / Attio feel) + dark theme, CityPulse teal brand.
+   shadcn/ui variables below; components read them through the @theme mapping.
    ============================================================================= */
 
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 0.5rem;
+
+  --background: #f8f8f9;
+  --foreground: #18181b;
+  --card: #ffffff;
+  --card-foreground: #18181b;
+  --popover: #ffffff;
+  --popover-foreground: #18181b;
+
+  /* Brand teal — teal-700 so white text and teal-on-white both pass AA */
+  --primary: #0f766e;
+  --primary-foreground: #ffffff;
+
+  --secondary: #f4f4f5;
+  --secondary-foreground: #27272a;
+  --muted: #f4f4f5;
+  --muted-foreground: #52525b;
+  --accent: #f1f1f3;
+  --accent-foreground: #18181b;
+
+  --destructive: #dc2626;
+  --border: #e4e4e7;
+  --input: #d4d4d8;
+  --ring: #0f766e;
+
+  /* Status (text-safe on white / tinted backgrounds) */
+  --success: #047857;
+  --warning: #b45309;
+  --info: #1d4ed8;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #3f3f46;
+  --sidebar-border: #e4e4e7;
+
+  /* Kanban column tints */
+  --stage-new: rgba(59, 130, 246, 0.07);
+  --stage-contacting: rgba(245, 158, 11, 0.08);
+  --stage-won: rgba(16, 185, 129, 0.08);
+  --stage-lost: rgba(113, 113, 122, 0.08);
+}
+
+.dark {
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #141417;
+  --card-foreground: #fafafa;
+  --popover: #18181b;
+  --popover-foreground: #fafafa;
+
+  --primary: #14b8a6;
+  --primary-foreground: #04201d;
+
+  --secondary: #27272a;
+  --secondary-foreground: #fafafa;
+  --muted: #1f1f23;
+  --muted-foreground: #a1a1aa;
+  --accent: #27272a;
+  --accent-foreground: #fafafa;
+
+  --destructive: #f87171;
+  --border: #27272a;
+  --input: #3f3f46;
+  --ring: #14b8a6;
+
+  --success: #34d399;
+  --warning: #fbbf24;
+  --info: #60a5fa;
+
+  --sidebar: #0f0f12;
+  --sidebar-foreground: #d4d4d8;
+  --sidebar-border: #27272a;
+
+  --stage-new: rgba(59, 130, 246, 0.1);
+  --stage-contacting: rgba(245, 158, 11, 0.1);
+  --stage-won: rgba(16, 185, 129, 0.1);
+  --stage-lost: rgba(161, 161, 170, 0.08);
+}
+
 @theme inline {
-  /* Background (Dark Charcoal) */
-  --color-background: #121212;
-  --color-background-secondary: #1F2937;
-  --color-background-elevated: #1a1a2e;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-border: var(--sidebar-border);
 
-  /* Primary Accent (Vibrant Teal) */
-  --color-accent: #0D9488;
-  --color-accent-light: #14B8A6;
-  --color-accent-glow: rgba(13, 148, 136, 0.3);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
 
-  /* Glass Card Backgrounds */
-  --color-glass-bg: rgba(255, 255, 255, 0.05);
-  --color-glass-border: rgba(255, 255, 255, 0.1);
-  --color-glass-hover: rgba(255, 255, 255, 0.08);
-
-  /* Text */
-  --color-text-primary: #FAFAFA;
-  --color-text-secondary: #A1A1AA;
-  --color-text-muted: #71717A;
-
-  /* Status Colors */
-  --color-success: #10B981;
-  --color-warning: #F59E0B;
-  --color-danger: #EF4444;
-  --color-info: #3B82F6;
-
-  /* Heat Score Gradient */
-  --color-heat-cold: #3B82F6;
-  --color-heat-warm: #F59E0B;
-  --color-heat-hot: #EF4444;
-
-  /* Kanban Column Colors */
-  --color-kanban-new: rgba(59, 130, 246, 0.1);
-  --color-kanban-contacting: rgba(245, 158, 11, 0.1);
-  --color-kanban-won: rgba(16, 185, 129, 0.1);
-  --color-kanban-lost: rgba(239, 68, 68, 0.1);
-
-  /* Typography */
   --font-sans: var(--font-geist-sans), "Inter", system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), "JetBrains Mono", monospace;
-
-  /* Shadows */
-  --shadow-glass: 0 8px 32px rgba(0, 0, 0, 0.4);
-  --shadow-glow: 0 0 20px var(--color-accent-glow);
-  --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.3);
-  --shadow-drag: 0 20px 60px rgba(0, 0, 0, 0.5);
-
-  /* Radius */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-card: 16px;
-  --radius-card-lg: 24px;
-
-  /* Animations */
-  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-default: 250ms cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-slow: 400ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* =============================================================================
-   BASE STYLES
+   BASE
    ============================================================================= */
 
 * {
   box-sizing: border-box;
+  border-color: var(--border);
 }
 
 html {
@@ -81,231 +137,75 @@ html {
 }
 
 body {
-  background: var(--color-background);
-  color: var(--color-text-primary);
+  background: var(--background);
+  color: var(--foreground);
   font-family: var(--font-sans);
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Component classes live in the components layer so Tailwind utilities (rounded-none,
-   w-8, bg opacity variants) can override them. Unlayered CSS would always win. */
-@layer components {
-/* =============================================================================
-   GLASSMORPHISM UTILITIES
-   ============================================================================= */
-
-.glass-card {
-  background: var(--color-glass-bg);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  border: 1px solid var(--color-glass-border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-glass);
-  transition: all var(--transition-default);
-}
-
-.glass-card:hover {
-  background: var(--color-glass-hover);
-  border-color: rgba(255, 255, 255, 0.15);
-}
-
-.glass-input {
-  background: var(--color-glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--color-glass-border);
-  border-radius: var(--radius-md);
-  color: var(--color-text-primary);
-  transition: all var(--transition-fast);
-}
-
-.glass-input:focus {
-  outline: none;
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px var(--color-accent-glow);
-}
-
-.glass-input::placeholder {
-  color: var(--color-text-muted);
+/* Visible keyboard focus everywhere (shadcn components add their own ring). */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 /* =============================================================================
-   BUTTON VARIANTS
+   SMALL UTILITIES
    ============================================================================= */
 
-.btn-primary {
-  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-light));
-  color: white;
-  font-weight: 600;
-  padding: 10px 20px;
-  border-radius: var(--radius-md);
-  border: none;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  box-shadow: 0 4px 12px var(--color-accent-glow);
-}
-
-.btn-primary:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 20px var(--color-accent-glow);
-}
-
-.btn-primary:active {
-  transform: translateY(0);
-}
-
-.btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  transform: none;
-}
-
-.btn-ghost {
-  background: transparent;
-  color: var(--color-text-secondary);
-  border: 1px solid var(--color-glass-border);
-  padding: 10px 20px;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.btn-ghost:hover {
-  background: var(--color-glass-bg);
-  color: var(--color-text-primary);
-}
-
-/* =============================================================================
-   HEAT SCORE BADGE
-   ============================================================================= */
-
-.heat-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  font-size: 0.75rem;
-  padding: 4px 10px;
-  border-radius: var(--radius-sm);
-  min-width: 40px;
-}
-
-.heat-cold { background: rgba(59,130,246,0.2); color: #60A5FA; }
-.heat-warm { background: rgba(245,158,11,0.2); color: #FBBF24; }
-.heat-hot  { background: rgba(239,68,68,0.2);  color: #F87171; }
-
-/* =============================================================================
-   KANBAN DRAG EFFECTS (spec: 06-UI-UX-Guidelines.md)
-   ============================================================================= */
-
-.kanban-card-dragging {
-  transform: scale(1.05);
-  box-shadow: var(--shadow-drag) !important;
-  z-index: 50;
-  opacity: 0.95;
-  cursor: grabbing;
-}
-
-.kanban-card {
-  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
-  cursor: grab;
-}
-
-.kanban-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-card);
-}
-
-/* =============================================================================
-   TYPEWRITER / SSE STREAMING EFFECT
-   ============================================================================= */
-
+/* AI pitch streaming cursor */
 .typewriter-cursor::after {
-  content: '▊';
+  content: "▊";
   animation: blink 1s step-end infinite;
-  color: var(--color-accent);
+  color: var(--primary);
   margin-left: 2px;
 }
 
 @keyframes blink {
-  50% { opacity: 0; }
+  50% {
+    opacity: 0;
+  }
 }
-
-/* =============================================================================
-   SCROLLBAR STYLING
-   ============================================================================= */
-
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2);
-}
-
-/* =============================================================================
-   LOADING SPINNER
-   ============================================================================= */
-
-.spinner {
-  width: 20px;
-  height: 20px;
-  border: 2px solid var(--color-glass-border);
-  border-top-color: var(--color-accent);
-  border-radius: 50%;
-  animation: spin 0.6s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-}
-
-/* =============================================================================
-   ANIMATIONS
-   ============================================================================= */
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes slideInLeft {
-  from { opacity: 0; transform: translateX(-20px); }
-  to   { opacity: 1; transform: translateX(0); }
-}
-
-@keyframes pulseGlow {
-  0%, 100% { box-shadow: 0 0 10px var(--color-accent-glow); }
-  50% { box-shadow: 0 0 25px var(--color-accent-glow); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.4s ease-out;
+  animation: fadeIn 0.25s ease-out;
 }
 
-.animate-slide-in {
-  animation: slideInLeft 0.3s ease-out;
+/* Thin, quiet scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--foreground) 18%, transparent);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--foreground) 30%, transparent);
 }
 
-.animate-pulse-glow {
-  animation: pulseGlow 2s ease-in-out infinite;
+/* Phones: keep content clear of the iOS home indicator / bottom nav */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
-/* Accessibility: respect users who prefer reduced motion (C4). Near-disable
-   animations/transitions and smooth scrolling rather than just slowing them. */
+/* Accessibility: respect users who prefer reduced motion. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

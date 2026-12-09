@@ -80,7 +80,7 @@ CityPulse CRM is a **data-engineering portfolio project** that demonstrates a co
 ```mermaid
 flowchart LR
     subgraph Client["Frontend — Next.js (Vercel)"]
-        UI["Kanban / Pitch / Analytics / Settings"]
+        UI["Pipeline / Scrapes / Analytics / Settings"]
         MW["Edge middleware (auth)"]
         API["Route handlers /api/* (auth-gated proxy)"]
     end
@@ -132,7 +132,7 @@ Orchestrated by `_run_full_pipeline` in `backend/main.py`. Any step that fails g
 |------|-----------|
 | **Backend** | Python 3.11, FastAPI 0.115, Uvicorn, Pydantic v2, pydantic-settings |
 | **Frontend** | Next.js 16, React 19, TypeScript 5, Turbopack |
-| **UI** | Tailwind CSS 4, dnd-kit (drag/drop), TanStack Query, Zustand, react-hook-form + Zod, Sonner (toasts), Lucide icons |
+| **UI** | Tailwind CSS 4 + shadcn/ui (Radix), light/dark theme via next-themes (follows the device), Geist font, dnd-kit (drag/drop), TanStack Query, Zustand, react-hook-form + Zod, Sonner (toasts), Lucide icons |
 | **Database** | Supabase (Postgres + Auth + Realtime), Row-Level Security, PL/pgSQL RPCs |
 | **Scraping** | SerpApi (primary), Selenium headless (best-effort fallback) |
 | **LLM** | Google Gemini 2.5 Flash (primary) + Groq Llama-3.3-70B (free fallback) |

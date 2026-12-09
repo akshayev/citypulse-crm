@@ -1,11 +1,16 @@
 "use client";
 
+import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { AuthCard } from "@/components/shell/brand";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
 import { authErrorMessage } from "@/lib/supabase/auth-errors";
 
@@ -87,31 +92,20 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <main className="flex-1 flex items-center justify-center p-8">
-      <div className="glass-card p-10 max-w-md w-full animate-fade-in">
-        <div className="text-center mb-8">
-          <h1 className="text-2xl font-bold text-text-primary">
-            Choose a new password
-          </h1>
-        </div>
+    <AuthCard title="Choose a new password">
 
         {phase === "verifying" && (
-          <div className="flex items-center justify-center gap-2 text-text-secondary text-sm py-6">
-            <span className="spinner" /> Verifying your reset link...
+          <div className="flex items-center justify-center gap-2 text-muted-foreground text-sm py-6">
+            <Spinner /> Verifying your reset link...
           </div>
         )}
 
         {phase === "invalid" && (
           <div className="space-y-5">
-            <div className="p-3 rounded-lg bg-danger/10 border border-danger/20 text-danger text-sm">
+            <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm">
               This reset link is invalid or has expired. Request a new one.
             </div>
-            <Link
-              href="/forgot-password"
-              className="btn-primary w-full flex items-center justify-center text-sm"
-            >
-              Request a new link
-            </Link>
+            <Button asChild className="w-full"><Link href="/forgot-password">Request a new link</Link></Button>
           </div>
         )}
 
@@ -124,66 +118,55 @@ export default function ResetPasswordPage() {
         {phase === "ready" && (
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
             {serverError && (
-              <div className="p-3 rounded-lg bg-danger/10 border border-danger/20 text-danger text-sm">
+              <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm">
                 {serverError}
               </div>
             )}
 
             <div>
-              <label
-                htmlFor="reset-password"
-                className="block text-sm font-medium text-text-secondary mb-1.5"
-              >
+              <Label htmlFor="reset-password">
                 New password
-              </label>
-              <input
+              </Label>
+              <Input
                 id="reset-password"
                 type="password"
                 autoComplete="new-password"
-                className="glass-input w-full px-4 py-2.5 text-sm"
+                
                 placeholder="••••••••"
                 {...register("password")}
               />
               {errors.password && (
-                <p className="text-danger text-xs mt-1.5">
+                <p className="text-destructive text-xs mt-1.5">
                   {errors.password.message}
                 </p>
               )}
             </div>
 
             <div>
-              <label
-                htmlFor="reset-confirm"
-                className="block text-sm font-medium text-text-secondary mb-1.5"
-              >
+              <Label htmlFor="reset-confirm">
                 Confirm new password
-              </label>
-              <input
+              </Label>
+              <Input
                 id="reset-confirm"
                 type="password"
                 autoComplete="new-password"
-                className="glass-input w-full px-4 py-2.5 text-sm"
+                
                 placeholder="••••••••"
                 {...register("confirmPassword")}
               />
               {errors.confirmPassword && (
-                <p className="text-danger text-xs mt-1.5">
+                <p className="text-destructive text-xs mt-1.5">
                   {errors.confirmPassword.message}
                 </p>
               )}
             </div>
 
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="btn-primary w-full flex items-center justify-center gap-2 text-sm"
-            >
-              {isLoading && <span className="spinner" />}
+            <Button type="submit" disabled={isLoading} className="w-full">
+              {isLoading && <Spinner className="text-primary-foreground" />}
               {isLoading ? "Updating..." : "Update password"}
-            </button>
+            </Button>
           </form>
         )}
-      </div>
-    </main>
+    </AuthCard>
   );
 }

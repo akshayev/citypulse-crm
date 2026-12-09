@@ -10,9 +10,6 @@ import { create } from "zustand";
 
 interface KanbanStore {
   // Sidebar
-  sidebarOpen: boolean;
-  toggleSidebar: () => void;
-  setSidebarOpen: (open: boolean) => void;
 
   // Modals
   pitchModalOpen: boolean;
@@ -60,9 +57,6 @@ interface KanbanStore {
 
 export const useKanbanStore = create<KanbanStore>((set) => ({
   // Sidebar
-  sidebarOpen: true,
-  toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
-  setSidebarOpen: (open) => set({ sidebarOpen: open }),
 
   // Pitch Modal
   pitchModalOpen: false,

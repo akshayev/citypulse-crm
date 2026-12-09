@@ -5,6 +5,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Tag, X } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 
 /**
  * Inline tag editor for a single lead (F4). Adds/removes tags on crm_leads with
@@ -68,36 +70,34 @@ export function LeadTagsEditor({
   }
 
   return (
-    <div className="mb-6">
-      <h3 className="text-xs font-bold text-text-secondary uppercase tracking-wider mb-2 flex items-center gap-1.5">
-        <Tag className="w-3.5 h-3.5" /> Tags
+    <div>
+      <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <Tag className="size-3.5" /> Tags
       </h3>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         {tags.map((t) => (
-          <span
-            key={t}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-accent/10 text-accent text-xs"
-          >
+          <Badge key={t} variant="secondary" className="gap-1 pr-1 font-normal">
             {t}
             <button
               type="button"
               onClick={() => applyTags(tags.filter((x) => x !== t))}
               disabled={busy}
               aria-label={`Remove tag ${t}`}
-              className="hover:text-danger transition-colors disabled:opacity-50"
+              className="rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-destructive disabled:opacity-50"
             >
-              <X className="w-3 h-3" />
+              <X className="size-3" />
             </button>
-          </span>
+          </Badge>
         ))}
-        <form onSubmit={addTag} className="flex items-center gap-1.5">
-          <input
+        <form onSubmit={addTag}>
+          <Input
             value={input}
             onChange={(e) => setInput(e.target.value)}
             maxLength={40}
             placeholder="Add tag"
+            aria-label="Add tag"
             disabled={busy}
-            className="glass-input px-2 py-1 text-xs w-28"
+            className="h-7 w-28 text-xs"
           />
         </form>
       </div>

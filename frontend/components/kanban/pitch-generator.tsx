@@ -1,12 +1,14 @@
 "use client";
 
+import { Spinner } from "@/components/ui/spinner";
 import { useState, useRef, useEffect } from "react";
-import { Sparkles, X, Copy, Check } from "lucide-react";
+import { Sparkles, Copy, Check } from "lucide-react";
 import { useKanbanStore } from "@/store/kanban-store";
 import { useQuery } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
-import { useModalA11y } from "@/lib/hooks/use-modal-a11y";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 /**
  * AI Pitch Generator — SSE Streaming Typewriter Effect
@@ -28,7 +30,6 @@ function PitchGeneratorInner() {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const textRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useModalA11y<HTMLDivElement>(pitchModalOpen, closePitchModal);
 
   // Fetch lead details for the pitch
   const { data: lead } = useQuery({
@@ -131,106 +132,68 @@ function PitchGeneratorInner() {
     setTimeout(() => setCopied(false), 2000);
   }
 
-  if (!pitchModalOpen) return null;
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in overflow-y-auto"
-      onClick={closePitchModal}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="AI pitch generator"
-        tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
-        className="glass-card w-full max-w-lg p-6 max-h-[95vh] flex flex-col my-auto outline-none"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-accent" />
-            <h2 className="text-lg font-bold text-text-primary">
-              AI Pitch Generator
-            </h2>
-          </div>
-          <button
-            onClick={closePitchModal}
-            aria-label="Close"
-            className="p-1.5 rounded-lg hover:bg-glass-hover transition-colors"
-          >
-            <X className="w-4 h-4 text-text-muted" />
-          </button>
-        </div>
+    <Dialog open={pitchModalOpen} onOpenChange={(o) => !o && closePitchModal()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Sparkles className="size-5 text-primary" />
+            AI pitch generator
+          </DialogTitle>
+          <DialogDescription>
+            A short, personalised opening script for a call or WhatsApp message.
+          </DialogDescription>
+        </DialogHeader>
 
-        {/* Lead Info */}
         {lead && (
-          <div className="p-3 rounded-lg bg-glass-bg border border-glass-border mb-4">
-            <p className="text-sm font-medium text-text-primary">
-              {lead.cleaned_shops?.shop_name}
-            </p>
-            <p className="text-xs text-text-muted mt-1">
-              Heat Score: {lead.heat_score} •{" "}
-              {lead.cleaned_shops?.city}
+          <div className="rounded-lg border bg-muted/50 p-3">
+            <p className="text-sm font-medium text-foreground">{lead.cleaned_shops?.shop_name}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Heat score {lead.heat_score}
+              {lead.cleaned_shops?.city ? ` • ${lead.cleaned_shops.city}` : ""}
             </p>
           </div>
         )}
 
-        {/* Generated Text with Typewriter Effect */}
         <div
           ref={textRef}
-          className="min-h-[160px] max-h-[280px] overflow-y-auto p-4 rounded-lg bg-background border border-glass-border text-sm text-text-secondary leading-relaxed mb-4"
+          aria-live="polite"
+          className="max-h-[280px] min-h-[160px] overflow-y-auto rounded-lg border bg-background p-4 text-sm leading-relaxed text-foreground"
         >
           {streamedText ? (
-            <span>
+            <span className="whitespace-pre-wrap">
               {streamedText}
               {isStreaming && <span className="typewriter-cursor" />}
             </span>
           ) : error ? (
-            <p className="text-danger">{error}</p>
+            <p className="text-destructive">{error}</p>
           ) : (
-            <p className="text-text-muted italic">
-              Click &quot;Generate&quot; to create a personalized pitch script...
-            </p>
+            <p className="italic text-muted-foreground">Click “Generate” to create a personalised pitch script…</p>
           )}
         </div>
 
-        {/* Actions */}
-        <div className="flex gap-3">
-          <button
-            onClick={generatePitch}
-            disabled={isStreaming}
-            className="btn-primary flex-1 flex items-center justify-center gap-2 text-sm"
-          >
+        <div className="flex gap-2">
+          <Button onClick={generatePitch} disabled={isStreaming} className="flex-1">
             {isStreaming ? (
               <>
-                <span className="spinner" />
-                Generating...
+                <Spinner className="text-primary-foreground" />
+                Generating…
               </>
             ) : (
               <>
-                <Sparkles className="w-4 h-4" />
-                Generate Pitch
+                <Sparkles className="size-4" />
+                {streamedText ? "Generate again" : "Generate pitch"}
               </>
             )}
-          </button>
-
+          </Button>
           {streamedText && !isStreaming && (
-            <button
-              onClick={handleCopy}
-              className="btn-ghost flex items-center gap-2 text-sm"
-            >
-              {copied ? (
-                <Check className="w-4 h-4 text-success" />
-              ) : (
-                <Copy className="w-4 h-4" />
-              )}
-              {copied ? "Copied!" : "Copy"}
-            </button>
+            <Button variant="outline" onClick={handleCopy}>
+              {copied ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
+              {copied ? "Copied" : "Copy"}
+            </Button>
           )}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

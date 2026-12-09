@@ -6,6 +6,11 @@ import { SlidersHorizontal, Star, Trash2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { useKanbanStore } from "@/store/kanban-store";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 interface SavedFilter {
   id: string;
@@ -35,6 +40,7 @@ export function FiltersPanel() {
 
   const [open, setOpen] = useState(false);
   const [tagInput, setTagInput] = useState(filterTags.join(", "));
+  const [saveName, setSaveName] = useState("");
 
   const activeCount =
     (filterHeatMin > 0 ? 1 : 0) + (filterTags.length > 0 ? 1 : 0);
@@ -100,122 +106,118 @@ export function FiltersPanel() {
   }
 
   return (
-    <div className="relative">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="btn-ghost flex items-center gap-2 text-sm"
-      >
-        <SlidersHorizontal className="w-4 h-4" />
-        Filters
-        {activeCount > 0 && (
-          <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-accent text-white text-[10px] font-bold">
-            {activeCount}
-          </span>
-        )}
-      </button>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="outline">
+          <SlidersHorizontal className="size-4" />
+          Filters
+          {activeCount > 0 && (
+            <Badge className="ml-0.5 h-5 min-w-5 px-1.5">{activeCount}</Badge>
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80 space-y-4">
+        {/* Heat minimum */}
+        <div>
+          <Label className="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Star className="size-3.5 text-warning" /> Minimum heat score:{" "}
+            <span className="font-semibold text-foreground">{filterHeatMin}</span>
+          </Label>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={filterHeatMin}
+            onChange={(e) => setFilterHeatMin(Number(e.target.value))}
+            aria-label="Minimum heat score"
+            className="w-full accent-primary"
+          />
+        </div>
 
-      {open && (
-        <>
-          {/* click-away */}
-          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 mt-2 w-72 glass-card p-4 z-40 space-y-4 shadow-xl">
-            {/* Heat minimum */}
-            <div>
-              <label className="flex items-center gap-1.5 text-xs font-medium text-text-secondary mb-1.5">
-                <Star className="w-3.5 h-3.5 text-warning" /> Minimum heat score:{" "}
-                <span className="text-text-primary font-semibold">
-                  {filterHeatMin}
-                </span>
-              </label>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={5}
-                value={filterHeatMin}
-                onChange={(e) => setFilterHeatMin(Number(e.target.value))}
-                className="w-full accent-accent"
-              />
-            </div>
-
-            {/* Tags */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                applyTagInput();
-              }}
-            >
-              <label className="block text-xs font-medium text-text-secondary mb-1.5">
-                Tags (comma-separated, matches any)
-              </label>
-              <div className="flex gap-1.5">
-                <input
-                  value={tagInput}
-                  onChange={(e) => setTagInput(e.target.value)}
-                  onBlur={applyTagInput}
-                  placeholder="vip, follow-up"
-                  className="glass-input flex-1 px-2 py-1 text-xs"
-                />
-                <button
-                  type="submit"
-                  className="px-2.5 py-1 text-xs rounded-lg bg-accent/10 text-accent hover:bg-accent/20"
-                >
-                  Apply
-                </button>
-              </div>
-            </form>
-
-            <div className="flex justify-between items-center">
-              <button
-                onClick={handleReset}
-                className="text-xs text-text-muted hover:text-text-secondary"
-              >
-                Reset all
-              </button>
-              <button
-                onClick={() => {
-                  const name = prompt("Name this filter:");
-                  if (name?.trim()) saveFilter.mutate(name.trim());
-                }}
-                className="flex items-center gap-1 text-xs text-accent hover:text-accent-light"
-              >
-                <Save className="w-3 h-3" /> Save current
-              </button>
-            </div>
-
-            {/* Saved filters */}
-            {saved.length > 0 && (
-              <div className="border-t border-glass-border pt-3">
-                <p className="text-xs font-medium text-text-secondary mb-2">
-                  Saved filters
-                </p>
-                <ul className="space-y-1 max-h-40 overflow-y-auto">
-                  {saved.map((f) => (
-                    <li
-                      key={f.id}
-                      className="flex items-center justify-between gap-2 group"
-                    >
-                      <button
-                        onClick={() => recall(f)}
-                        className="flex-1 text-left text-xs text-text-secondary hover:text-text-primary truncate py-1"
-                      >
-                        {f.name}
-                      </button>
-                      <button
-                        onClick={() => deleteFilter.mutate(f.id)}
-                        aria-label={`Delete filter ${f.name}`}
-                        className="opacity-0 group-hover:opacity-100 text-text-muted hover:text-danger transition-opacity"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+        {/* Tags */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            applyTagInput();
+          }}
+          className="space-y-1.5"
+        >
+          <Label htmlFor="filter-tags" className="text-xs text-muted-foreground">
+            Tags (comma-separated, matches any)
+          </Label>
+          <div className="flex gap-1.5">
+            <Input
+              id="filter-tags"
+              value={tagInput}
+              onChange={(e) => setTagInput(e.target.value)}
+              onBlur={applyTagInput}
+              placeholder="vip, follow-up"
+              className="h-8 text-xs"
+            />
+            <Button type="submit" variant="secondary" size="sm">
+              Apply
+            </Button>
           </div>
-        </>
-      )}
-    </div>
+        </form>
+
+        {/* Save current */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const name = saveName.trim();
+            if (!name) return;
+            saveFilter.mutate(name, { onSuccess: () => setSaveName("") });
+          }}
+          className="space-y-1.5"
+        >
+          <Label htmlFor="filter-name" className="text-xs text-muted-foreground">
+            Save these filters as…
+          </Label>
+          <div className="flex gap-1.5">
+            <Input
+              id="filter-name"
+              value={saveName}
+              onChange={(e) => setSaveName(e.target.value)}
+              placeholder="e.g. Hot salons"
+              className="h-8 text-xs"
+            />
+            <Button type="submit" variant="secondary" size="sm" disabled={!saveName.trim() || saveFilter.isPending}>
+              <Save className="size-3.5" /> Save
+            </Button>
+          </div>
+        </form>
+
+        <Button variant="ghost" size="sm" onClick={handleReset} className="h-7 px-2 text-xs text-muted-foreground">
+          Reset all
+        </Button>
+
+        {/* Saved filters */}
+        {saved.length > 0 && (
+          <div className="border-t pt-3">
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Saved filters</p>
+            <ul className="max-h-40 space-y-0.5 overflow-y-auto">
+              {saved.map((f) => (
+                <li key={f.id} className="group flex items-center justify-between gap-2 rounded-md hover:bg-accent">
+                  <button
+                    onClick={() => recall(f)}
+                    className="flex-1 truncate px-2 py-1.5 text-left text-xs text-foreground"
+                  >
+                    {f.name}
+                  </button>
+                  <button
+                    onClick={() => deleteFilter.mutate(f.id)}
+                    aria-label={`Delete filter ${f.name}`}
+                    className="px-2 text-muted-foreground opacity-0 transition-opacity hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }
