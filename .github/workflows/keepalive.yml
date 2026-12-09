@@ -5,7 +5,7 @@ name: Supabase Keep-Alive
 # This job runs a real (trivial) query every 2 days so the project is never idle.
 #
 # Requires repo secret SUPABASE_DB_URL (the same session-pooler connection
-# string used by backup.yml). Skips cleanly if it is absent.
+# string used by backup.yml). Fails loudly if it is absent so you get notified.
 # A second job pings the Render backend so its free instance is not cold on first use.
 
 on:
@@ -22,8 +22,8 @@ jobs:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           if [ -z "$SUPABASE_DB_URL" ]; then
-            echo "SUPABASE_DB_URL not set — skipping keep-alive."
-            exit 0
+            echo "::error::SUPABASE_DB_URL is empty or missing. Run scripts/set-db-secret.sh — without it the free Supabase project will pause."
+            exit 1
           fi
           sudo apt-get install -y --no-install-recommends postgresql-client >/dev/null
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -At -c "select now(), count(*) from public.crm_leads;"
