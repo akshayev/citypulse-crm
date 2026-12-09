@@ -64,7 +64,11 @@ CityPulse CRM is a **data-engineering portfolio project** that demonstrates a co
 - 🔐 **Row-Level Security** — RLS on every table; admin role via `app_metadata` (server-set only)
 - 🔑 **Auth** — Supabase email/password with password reset, email confirmation, account page
 - 🚦 **Rate Limiting** — Per-route burst caps via SlowAPI
-- 🏥 **Health Probes** — Liveness (`/api/health`) + Readiness (`/api/health/ready`) endpoints
+- 🏥 **Health Probes** — Backend liveness (`/api/health`) + readiness (`/api/health/ready`); frontend `GET /api/health` reports whether Supabase is reachable (503 + hint when a free project was paused)
+- 🔁 **Keep-alive** — `.github/workflows/keepalive.yml` queries the DB every 2 days so a free Supabase project never pauses
+- 🛡 **Admin-only scraping** — `/api/scrape` requires `app_metadata.role = admin`; quota RPCs are locked down to the right roles
+- 🔑 **Change password** — Settings → *Change password* (opens the Account password form)
+- 🌐 **Blocked-network mode** — `NEXT_PUBLIC_SUPABASE_PROXY=true` routes browser auth/data calls through the app for networks that block `*.supabase.co`
 - 🐛 **Error Tracking** — Sentry integration (opt-in, DSN-gated)
 - ♿ **Accessibility** — Modal focus traps, Escape key support, `prefers-reduced-motion`
 - 🐳 **Docker** — One-command `docker compose up` with seed data
@@ -140,6 +144,8 @@ Orchestrated by `_run_full_pipeline` in `backend/main.py`. Any step that fails g
 
 ## 🚀 Quick Start
 
+> **Brand-new Supabase project (or lost the old one)?** Follow the step-by-step guide in [`docs/NEW_SUPABASE_SETUP.md`](docs/NEW_SUPABASE_SETUP.md): create the project, run the two SQL files, set auth options, fill the env files from `backend/.env.example` and `frontend/.env.example`, create the first admin.
+
 ### Prerequisites
 
 | Requirement | Version |
@@ -157,7 +163,7 @@ cd citypulse-crm
 
 # 2. Configure environment
 cp backend/.env.example backend/.env      # Fill in your Supabase + API keys
-# Create frontend/.env.local with Supabase anon key + backend URL (see Environment Variables below)
+cp frontend/.env.example frontend/.env.local   # Supabase anon key, backend URL, AI keys (see Environment Variables below)
 
 # 3. Apply database schema to your Supabase project
 #    NEW project: run project-docs/schema.sql → rls_policies.sql in the Supabase SQL Editor
@@ -196,7 +202,17 @@ npm run dev                               # http://localhost:3000
 
 ### First Login
 
-Log in with an admin account. The admin role must be set in `app_metadata` via the Supabase service role — new users default to `sales_rep`. See [Security Model](#-security-model) for details.
+Sign up in the app, then promote yourself to admin in the Supabase **SQL Editor** (new users default to `sales_rep`; the role lives in `app_metadata`, which users cannot edit):
+
+```sql
+UPDATE auth.users
+SET raw_app_meta_data = COALESCE(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'
+WHERE email = 'you@example.com';
+```
+
+Log out and back in so your session carries the role. Admins can start scrapes and manage the DNC list. Change your password any time under **Settings → Change password**. See [Security Model](#-security-model) for details.
+
+> **Free-tier email limit:** Supabase's built-in mailer sends only a few emails per hour. For first setup turn **Confirm email** off (Authentication → Sign In / Providers → Email), and configure custom SMTP (e.g. Resend's free tier) before enabling it.
 
 ---
 
@@ -221,7 +237,7 @@ citypulse-crm/
 │   │   ├── dlq.py                      # Dead Letter Queue operations
 │   │   ├── runs.py                     # Pipeline run tracking
 │   │   └── metrics.py                  # Pipeline metrics aggregation
-│   ├── tests/                          # pytest (12 test files)
+│   ├── tests/                          # pytest (11 test files)
 │   ├── Dockerfile
 │   └── requirements.txt
 ├── frontend/
@@ -298,6 +314,10 @@ Canonical DDL: [`project-docs/schema.sql`](project-docs/schema.sql) + [`project-
 | **Authentication** | Supabase email/password. Edge middleware guards `/dashboard`; API route handlers require a valid session. |
 | **Authorization** | RLS on every table. Admin = `app_metadata.role == 'admin'` (server-set only — closes self-promotion). Sales reps see assigned + unassigned leads. |
 | **Secrets** | Service-role key → backend only; anon key → browser; `BACKEND_API_KEY` → server-side proxy. Prod refuses to boot with default/blank keys. |
+| **Scrape access** | `/api/scrape` (frontend route) returns 403 unless the user is admin; the backend additionally requires `X-API-Key`, compared in constant time. |
+| **Quota RPCs** | `increment_scraper_runs` → service role only; `increment_gemini_calls` → signed-in users + service role; `anon` has no access (verified in Postgres). |
+| **Data API grants** | New Supabase projects don't auto-grant table access, so `schema.sql` grants explicitly: `service_role` full, `authenticated` DML restricted by RLS, `anon` none. |
+| **Pitch route** | Accepts only a `leadId`; lead data is loaded server-side under the caller's RLS (no client-supplied prompts). |
 | **Rate Limiting** | Per-route burst caps via SlowAPI (configurable via env). Global daily FinOps quotas are the durable guard. |
 | **Compliance** | DNC registry cross-checked at Silver layer; blocked leads never advance to Gold. |
 | **Body Size** | 64 KB max request body enforced before routing (configurable). |
@@ -336,8 +356,8 @@ All endpoints (except health) require `X-API-Key` header authentication.
 | `GROQ_MODEL` | — | Groq model name (default: `openai/gpt-oss-120b`) |
 | `BACKEND_API_KEY` | ✅ | Shared secret with frontend proxy (prod rejects defaults) |
 | `APP_ENV` | — | `development` / `production` |
-| `MAX_GEMINI_CALLS_PER_DAY` | — | FinOps cap (default: `50`) |
-| `MAX_SCRAPER_RUNS_PER_DAY` | — | FinOps cap (default: `20`) |
+| `MAX_GEMINI_CALLS_PER_DAY` | — | FinOps cap (code default `50`; `.env.example` suggests `250`) |
+| `MAX_SCRAPER_RUNS_PER_DAY` | — | FinOps cap (code default `20`; `.env.example` suggests `5` — SerpApi's free plan is 250 searches/**month**) |
 | `SCRAPE_RATE_LIMIT` | — | SlowAPI syntax (default: `10/minute`) |
 | `SCORE_RATE_LIMIT` | — | SlowAPI syntax (default: `20/minute`) |
 | `SENTRY_DSN` | — | Sentry DSN (disabled if unset) |
@@ -346,7 +366,7 @@ All endpoints (except health) require `X-API-Key` header authentication.
 | `CORS_ORIGINS` | — | Allowed origins (default: `http://localhost:3000`) |
 | `HOST` | — | Bind host (default: `0.0.0.0`) |
 | `PORT` | — | Bind port (default: `8000`) |
-| `SUPABASE_DB_URL` | — | Postgres URL for migrations + backups (not used at runtime) |
+| `SUPABASE_DB_URL` | — | Session-pooler Postgres URL for migrations + backups (not used at runtime; read from the process environment, so pass it inline to `run_migrations.py`) |
 
 ### `frontend/.env.local`
 
@@ -355,7 +375,8 @@ All endpoints (except health) require `X-API-Key` header authentication.
 | `NEXT_PUBLIC_SUPABASE_URL` | ✅ | Supabase project URL (browser) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ✅ | Supabase anon key (browser, RLS-protected) |
 | `NEXT_PUBLIC_BACKEND_URL` | ✅ | Backend URL for browser requests |
-| `NEXT_PUBLIC_GEMINI_DAILY_LIMIT` | — | Daily limit display in UI |
+| `NEXT_PUBLIC_SUPABASE_PROXY` | — | `true` routes browser Supabase calls through the app (`/supabase/*`) for networks that block `*.supabase.co` |
+| `NEXT_PUBLIC_GEMINI_DAILY_LIMIT` | — | Daily limit for pitch generation (keep equal to `MAX_GEMINI_CALLS_PER_DAY`) |
 | `BACKEND_URL` | ✅ | Backend URL for server-side proxy |
 | `BACKEND_API_KEY` | ✅ | Shared secret with backend |
 | `GEMINI_API_KEY` | — | Gemini key for pitch generation route |
@@ -444,6 +465,10 @@ SUPABASE_DB_URL=postgresql://... python scripts/run_migrations.py
 SUPABASE_DB_URL=postgresql://... python scripts/run_migrations.py --baseline
 ```
 
+### Keep the free Supabase project alive
+
+Free projects pause after ~7 days idle and then lose their hostname (login shows "Failed to fetch"). `.github/workflows/keepalive.yml` runs a trivial query every 2 days using the `SUPABASE_DB_URL` repo secret (same secret as the backup job; **both jobs skip silently if it is unset**). Point an uptime monitor at the frontend's `GET /api/health`.
+
 ### Backups
 
 - **Primary:** Supabase PITR (enable in dashboard → Database → Backups)
@@ -458,12 +483,34 @@ For full operational guidance, see the [Ops Runbook](project-docs/RUNBOOK.md).
 | Mechanism | How it Works |
 |-----------|-------------|
 | **Dead Letter Queue** | Failed scrape/clean/score tasks are enqueued in `dlq_tasks` and retried by a 60s background worker with exponential backoff (30s → 480s, max 5 retries). Retries never double-enqueue; quota exhaustion is terminal. |
-| **Provider Fallbacks** | Gemini → Groq (free) on any LLM error/quota hit; SerpApi → Selenium (best-effort) on scraper failure. |
+| **Provider Fallbacks** | Gemini → Groq (`openai/gpt-oss-120b`, free) on any LLM error/quota hit (a provider error that yields an empty stream is now treated as a failure so the fallback actually runs); SerpApi → Selenium (best-effort) on scraper failure. |
 | **FinOps Quotas** | Atomic Postgres RPCs cap Gemini calls and scraper runs per day. The Analytics page shows a live budget meter. |
 | **Data Quality Gates** | Rows failing Silver/Gold Pydantic contracts are quarantined, never promoted downstream. |
 | **Pipeline Concurrency** | Bounded to 3 simultaneous pipelines with per-stage timeouts (scrape: 180s, clean: 180s, score: 900s). |
 | **Graceful Shutdown** | In-flight pipeline runs are marked `failed` on restart so the UI doesn't show stuck jobs. |
 | **Rate Limiting** | Per-route burst caps protect shared API budgets without a distributed store. |
+
+---
+
+## 🧯 Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| Login/signup: *"Can't reach the authentication server"* (was "Failed to fetch") | **1)** Supabase project paused/deleted → restore it in the dashboard or follow [`docs/NEW_SUPABASE_SETUP.md`](docs/NEW_SUPABASE_SETUP.md); check `GET /api/health`. **2)** Your network/ISP blocks `*.supabase.co` → set `NEXT_PUBLIC_SUPABASE_PROXY=true` in `frontend/.env.local` and restart `npm run dev`. |
+| Backend: `permission denied for table …` (code `42501`) on a new Supabase project | Newer projects don't auto-grant API roles. Re-run `project-docs/schema.sql` or apply `supabase/migrations/20261209010000_grant_data_api_roles.sql`. |
+| Signup / password-reset email: *"rate limit exceeded"* | Free built-in mailer limit. Wait, set up custom SMTP, or create/reset the user from the Supabase dashboard. |
+| Pitch generation shows an error | The LLM call failed (quota/key/model). Check `GEMINI_API_KEY` / `GROQ_API_KEY`; Groq's old default `llama-3.3-70b-versatile` was retired — use `openai/gpt-oss-120b`. |
+| `run_migrations.py` can't connect to local Postgres | It forces TLS unless the URL has `sslmode=`; use `?sslmode=disable` locally. |
+
+### Provider free-tier limits (checked 2026-12-09)
+
+| Provider | Limit observed |
+|---|---|
+| Gemini (`gemini-2.5-flash`) | Works; free-tier limits aren't exposed via the API — see Google AI Studio → Usage |
+| Groq (`openai/gpt-oss-120b`) | 1,000 requests/day, 8,000 tokens/minute |
+| SerpApi (free plan) | 250 searches/month |
+
+See [`AUDIT_REPORT.md`](AUDIT_REPORT.md) for the full production-readiness audit (what was verified, fixed and what remains).
 
 ---
 
@@ -493,6 +540,13 @@ For full operational guidance, see the [Ops Runbook](project-docs/RUNBOOK.md).
 - [x] A11y & motion — modal focus traps + Escape, `prefers-reduced-motion`
 - [x] Onboarding — first-run empty state + guidance
 - [x] Product — lead notes & activity timeline, tags + bulk actions, CSV export, saved filters
+
+### ✅ Phase 4 — Production Audit & Hardening (2026-12)
+- [x] Security — admin-only scrape, constant-time key check, quota RPC lock-down, server-side pitch lookup, no hardcoded seed password
+- [x] Reliability — reject flow fixed, LLM failures surfaced + Groq fallback revived, clear auth network errors
+- [x] Ops — frontend `/api/health`, Supabase keep-alive workflow, new-project setup guide, env examples, Data API grants
+- [x] Dependencies — Next.js 16.5.1, `npm audit` clean (0 vulnerabilities)
+- [x] Access — Settings → Change password; optional same-origin Supabase proxy for blocked networks
 
 ### 🗺️ Future Roadmap
 - [ ] Orchestration — replace FastAPI BackgroundTasks with Prefect (scheduling, backfill, retries, run UI)
@@ -527,7 +581,7 @@ For full operational guidance, see the [Ops Runbook](project-docs/RUNBOOK.md).
 
 - Orchestration is in-process (no scheduler/backfill) — planned for future
 - Selenium fallback is best-effort and won't run on serverless hosts; SerpApi is the supported scraper
-- No frontend tests yet; backend has 12 test files covering contracts, finops, DLQ, rate limits, health probes, and more
+- No frontend tests yet; backend has 11 test files covering contracts, finops, DLQ, rate limits, health probes, and more
 - Rate limiting is in-memory/per-process (no distributed store) — sufficient for single-tenant/showcase
 - Schema changes ship as incremental migrations applied via `scripts/run_migrations.py`; the canonical `project-docs/schema.sql` is the from-scratch reference
 
