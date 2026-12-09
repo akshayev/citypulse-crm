@@ -6,7 +6,8 @@
 #   RENDER_SERVICE_ID=srv-xxxx scripts/sync-render-env.sh                 # dry run (names only)
 #   RENDER_API_KEY=rnd_xxx RENDER_SERVICE_ID=srv-xxxx scripts/sync-render-env.sh --apply --deploy
 #
-# RENDER_API_KEY: Render dashboard -> Account Settings -> API Keys.
+# RENDER_API_KEY: Render dashboard -> Account Settings -> API Keys. Optional: if unset, the
+# session key saved by `render login` (~/.render/cli.yaml) is used.
 # RENDER_SERVICE_ID: `render services` (after `render login`) or the srv-... id in the service URL.
 # CORS_ORIGINS defaults to the Vercel site; override with CORS_ORIGINS=... if needed.
 set -euo pipefail
@@ -18,7 +19,16 @@ FROM_FILE=(SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY SERPAPI_KEY GEMINI_API_KEY GRO
 APPLY=0; DEPLOY=0; FAILED=0
 for a in "$@"; do case "$a" in --apply) APPLY=1;; --deploy) DEPLOY=1;; *) echo "unknown flag $a"; exit 2;; esac; done
 : "${RENDER_SERVICE_ID:?set RENDER_SERVICE_ID=srv-...}"
-if [[ $APPLY -eq 1 ]]; then : "${RENDER_API_KEY:?set RENDER_API_KEY=rnd_...}"; fi
+# No API key? Reuse the session key the Render CLI stored when you ran `render login`.
+if [[ $APPLY -eq 1 && -z "${RENDER_API_KEY:-}" && -f "$HOME/.render/cli.yaml" ]]; then
+  RENDER_API_KEY=$(awk '/^api:/{f=1;next} f&&/^ +key:/{print $2;exit}' "$HOME/.render/cli.yaml" | tr -d '"')
+fi
+if [[ $APPLY -eq 1 ]]; then
+  : "${RENDER_API_KEY:?set RENDER_API_KEY=rnd_... or run render login}"
+  pre=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $RENDER_API_KEY" \
+    "https://api.render.com/v1/services/$RENDER_SERVICE_ID")
+  [[ "$pre" == 200 ]] || { echo "ERROR: Render rejected the key/service id (HTTP $pre). Run 'render login' again, or check RENDER_SERVICE_ID." >&2; exit 1; }
+fi
 
 get() { grep -E "^$1=" "$ENV_FILE" | head -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'; }
 declare -A V
