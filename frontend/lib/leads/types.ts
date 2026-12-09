@@ -1,0 +1,59 @@
+import type { LeadStatus } from "./stages";
+
+export type { LeadStatus };
+
+export interface LeadShop {
+  shop_name: string;
+  phone: string | null;
+  website: string | null;
+  address: string | null;
+  city: string | null;
+  niche?: string | null;
+  rating: number | null;
+  review_count: number;
+  thumbnail_url?: string | null;
+  serpapi_thumbnail?: string | null;
+  data_cid?: string | null;
+  /** Postgres point as text: "(lat,lng)". */
+  lat_lng?: string | null;
+  place_id?: string | null;
+  is_active?: boolean;
+}
+
+export interface Lead {
+  id: string;
+  place_id: string;
+  heat_score: number;
+  reasoning: string | null;
+  status: LeadStatus;
+  assigned_to: string | null;
+  pitch_script: string | null;
+  tags: string[] | null;
+  created_at: string;
+  updated_at: string;
+  next_follow_up_at: string | null;
+  last_contacted_at: string | null;
+  last_outcome: string | null;
+  lost_reason: string | null;
+  lost_note: string | null;
+  deal_value: number | null;
+  closed_at: string | null;
+  /** Set by search_leads. */
+  owner?: "you" | "teammate" | "unassigned";
+  cleaned_shops: LeadShop | null;
+}
+
+export type DueFilter = "" | "overdue" | "today" | "week" | "none";
+export type OwnerFilter = "any" | "me" | "unassigned";
+export type SortMode = "newest" | "oldest" | "hottest" | "follow_up" | "last_contacted";
+
+export interface LeadFilters {
+  q: string;
+  statuses: LeadStatus[];
+  heatMin: number;
+  tags: string[];
+  city: string;
+  niche: string;
+  due: DueFilter;
+  owner: OwnerFilter;
+}

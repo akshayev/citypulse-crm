@@ -9,16 +9,15 @@ import { AppSidebar } from "@/components/shell/app-sidebar";
 import { MobileNav } from "@/components/shell/mobile-nav";
 import { Topbar } from "@/components/shell/topbar";
 import { CommandPalette } from "@/components/shell/command-palette";
-import { PitchGenerator } from "@/components/kanban/pitch-generator";
 import { ScrapeForm } from "@/components/forms/scrape-form";
-import { LeadDetailsModal } from "@/components/kanban/lead-details-modal";
 import { ScrapeProgressOverlay } from "@/components/jobs/scrape-progress-overlay";
 import { RunsWatcher } from "@/components/jobs/runs-watcher";
+import { LeadsSync } from "@/components/leads/leads-sync";
 import { Spinner } from "@/components/ui/spinner";
 
 /**
  * Dashboard layout — sidebar (desktop) / bottom nav (phone), top bar, ⌘K palette
- * and the app-wide dialogs (lead drawer, pitch, scrape form, scrape progress).
+ * and the app-wide dialogs (scrape form, scrape progress).
  *
  * NOTE: The inner shell is wrapped in <Suspense> because it uses
  * useSearchParams(), which requires a Suspense boundary for
@@ -47,8 +46,9 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     }
   }, [urlQ, setSearchQuery]);
 
-  // Store → URL (debounced).
+  // Store → URL (debounced). Only the list and board carry ?q.
   useEffect(() => {
+    if (pathname !== "/dashboard" && pathname !== "/dashboard/board") return;
     const timer = setTimeout(() => {
       const currentQ = new URLSearchParams(window.location.search).get("q") || "";
       if (searchQuery !== currentQ) {
@@ -71,14 +71,15 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       <AppSidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar onOpenPalette={() => setPaletteOpen(true)} />
-        <main className="flex-1 overflow-auto p-4 pb-24 md:p-6 md:pb-6">{children}</main>
+        <main className="flex-1 overflow-auto p-4 pb-24 md:p-6 md:pb-6">
+          <LeadsSync />
+          {children}
+        </main>
       </div>
       <MobileNav />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
 
       {/* App-wide dialogs */}
-      <LeadDetailsModal />
-      <PitchGenerator />
       <ScrapeForm />
       <ScrapeProgressOverlay />
       <RunsWatcher />

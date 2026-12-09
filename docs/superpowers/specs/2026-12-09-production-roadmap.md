@@ -158,4 +158,5 @@ The response also includes `serpapi_pagination.next`. Today the scraper fetches 
 | 0 Stabilise | done (75860bb) |
 | 1 Smart scraping, duplicates + photos | done — see `2026-12-10-phase1-smart-scraping-design.md` (photos link to Google's URL, no storage copy) |
 | 2 Design system + app shell | done — shadcn/ui + Tailwind v4 light/dark theme (follows the device), Geist font, sidebar + mobile bottom nav, Cmd+K palette, lead drawer, new admin **Scrapes** page, plain welcome page. Scope notes: Today, Leads and Map nav items arrive with Phases 4, 3 and 6 (no dead links); the `/dashboard/leads/[id]` lead page moved to Phase 3 (the drawer stands in until then) |
-| 3–9 | not started |
+| 3 Lead workspace + outreach | done — see `2026-12-11-phase3-lead-workspace-design.md` |
+| 4–9 | not started (4 = Today queue) |

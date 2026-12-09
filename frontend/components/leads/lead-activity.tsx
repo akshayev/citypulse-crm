@@ -6,14 +6,26 @@ import { Textarea } from "@/components/ui/textarea";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
-import { MessageSquare, ArrowRightLeft, Sparkles, UserPlus } from "lucide-react";
+import { MessageSquare, ArrowRightLeft, Sparkles, UserPlus, Phone, MessageCircle, MapPin } from "lucide-react";
+import { followUpLabel } from "@/lib/leads/dates";
+import { outcomeLabel, type Channel } from "@/lib/leads/outcomes";
+import { stageOf } from "@/lib/leads/stages";
+import { PITCH_LANGUAGES } from "@/lib/leads/use-pitch-stream";
+import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
 
 interface ActivityRow {
   id: string;
-  type: "note" | "status_change" | "pitch" | "assignment";
+  type: "note" | "status_change" | "pitch" | "assignment" | Channel;
   content: string | null;
+  meta: {
+    outcome?: string;
+    next_follow_up_at?: string | null;
+    language?: string;
+    from?: string;
+    to?: string;
+  } | null;
   created_at: string;
 }
 
@@ -22,7 +34,25 @@ const ICONS = {
   status_change: ArrowRightLeft,
   pitch: Sparkles,
   assignment: UserPlus,
+  call: Phone,
+  whatsapp: MessageCircle,
+  visit: MapPin,
 } as const;
+
+/** Heading for an entry, e.g. "Call: No answer" or "New → Contacted". */
+function title(a: ActivityRow) {
+  if (a.type === "status_change" && a.meta?.from && a.meta?.to) {
+    return `${stageOf(a.meta.from).label} → ${stageOf(a.meta.to).label}`;
+  }
+  if (a.type === "call" || a.type === "whatsapp" || a.type === "visit") {
+    return outcomeLabel(`${a.type}:${a.meta?.outcome}`);
+  }
+  if (a.type === "pitch") {
+    const lang = PITCH_LANGUAGES.find((l) => l.id === a.meta?.language)?.label;
+    return `Message written${lang ? ` (${lang})` : ""}`;
+  }
+  return null;
+}
 
 /**
  * Lead activity timeline + note composer (D1). Status changes are auto-logged
@@ -42,7 +72,7 @@ export function LeadActivity({ leadId }: { leadId: string }) {
       const supabase = createClient();
       const { data, error } = await supabase
         .from("lead_activity")
-        .select("id, type, content, created_at")
+        .select("id, type, content, meta, created_at")
         .eq("lead_id", leadId)
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -118,9 +148,21 @@ export function LeadActivity({ leadId }: { leadId: string }) {
                   <Icon className="w-3.5 h-3.5 text-primary" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm text-foreground whitespace-pre-wrap break-words">
-                    {a.content}
-                  </p>
+                  {title(a) && <p className="text-sm font-medium">{title(a)}</p>}
+                  {/* The status line's text repeats its title; a draft message is long. */}
+                  {a.content && a.type !== "status_change" && (
+                    <p
+                      className={cn(
+                        "whitespace-pre-wrap break-words text-sm text-foreground",
+                        a.type === "pitch" && "line-clamp-2 text-muted-foreground"
+                      )}
+                    >
+                      {a.content}
+                    </p>
+                  )}
+                  {a.meta?.next_follow_up_at && (
+                    <p className="text-xs text-muted-foreground">Follow up: {followUpLabel(a.meta.next_follow_up_at)}</p>
+                  )}
                   <p className="text-xs text-muted-foreground mt-0.5">
                     {formatDistanceToNow(new Date(a.created_at), {
                       addSuffix: true,

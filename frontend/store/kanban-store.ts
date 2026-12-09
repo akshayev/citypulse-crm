@@ -1,22 +1,23 @@
 import { create } from "zustand";
+import type { Lead, LeadFilters, SortMode } from "@/lib/leads/types";
 
 /**
- * CityPulse CRM — Zustand Store
- * Source: 05-Frontend-Architecture.md
- *
- * Manages instantaneous drag-and-drop state, sidebar toggles,
- * and modal visibility without prop-drilling.
+ * App-wide UI state shared by the Leads list, the Board and the dialogs.
  */
 
+export type ViewFilters = Omit<LeadFilters, "q">;
+
+export const NO_FILTERS: ViewFilters = {
+  statuses: [],
+  heatMin: 0,
+  tags: [],
+  city: "",
+  niche: "",
+  due: "",
+  owner: "any",
+};
+
 interface KanbanStore {
-  // Sidebar
-
-  // Modals
-  pitchModalOpen: boolean;
-  pitchLeadId: string | null;
-  openPitchModal: (leadId: string) => void;
-  closePitchModal: () => void;
-
   scrapeModalOpen: boolean;
   openScrapeModal: () => void;
   closeScrapeModal: () => void;
@@ -25,64 +26,49 @@ interface KanbanStore {
   activeRunId: string | null;
   setActiveRunId: (id: string | null) => void;
 
-  leadDetailId: string | null;
-  openLeadDetail: (leadId: string) => void;
-  closeLeadDetail: () => void;
-
   // Drag state
   activeDragId: string | null;
   setActiveDragId: (id: string | null) => void;
+  /** Cards shown in their new column while the update is still being saved. */
+  pendingMoves: Record<string, Lead>;
+  setPendingMove: (lead: Lead) => void;
+  clearPendingMove: (id: string) => void;
 
   // Multi-select (bulk actions)
   selectedIds: string[];
   toggleSelect: (id: string) => void;
+  setSelected: (ids: string[]) => void;
   clearSelection: () => void;
 
-  // Search & filters (mirrored from URL for quick access)
+  // Search, filters and ordering (shared by List and Board)
   searchQuery: string;
   setSearchQuery: (query: string) => void;
-
-  // Lead ordering
-  sortMode: "fifo" | "newest" | "hottest";
-  setSortMode: (mode: "fifo" | "newest" | "hottest") => void;
-
-  // Advanced filters (D4)
-  filterHeatMin: number; // 0 = no minimum
-  filterTags: string[]; // empty = all; match leads having ANY of these
-  setFilterHeatMin: (n: number) => void;
-  setFilterTags: (tags: string[]) => void;
-  applyFilters: (f: { heatMin?: number; tags?: string[]; search?: string }) => void;
+  sortMode: SortMode;
+  setSortMode: (mode: SortMode) => void;
+  filters: ViewFilters;
+  setFilters: (patch: Partial<ViewFilters>) => void;
   resetFilters: () => void;
 }
 
 export const useKanbanStore = create<KanbanStore>((set) => ({
-  // Sidebar
-
-  // Pitch Modal
-  pitchModalOpen: false,
-  pitchLeadId: null,
-  openPitchModal: (leadId) => set({ pitchModalOpen: true, pitchLeadId: leadId }),
-  closePitchModal: () => set({ pitchModalOpen: false, pitchLeadId: null }),
-
-  // Scrape Modal
   scrapeModalOpen: false,
   openScrapeModal: () => set({ scrapeModalOpen: true }),
   closeScrapeModal: () => set({ scrapeModalOpen: false }),
 
-  // Scrape progress overlay
   activeRunId: null,
   setActiveRunId: (id) => set({ activeRunId: id }),
 
-  // Lead Detail
-  leadDetailId: null,
-  openLeadDetail: (leadId) => set({ leadDetailId: leadId }),
-  closeLeadDetail: () => set({ leadDetailId: null }),
-
-  // Drag
   activeDragId: null,
   setActiveDragId: (id) => set({ activeDragId: id }),
+  pendingMoves: {},
+  setPendingMove: (lead) => set((s) => ({ pendingMoves: { ...s.pendingMoves, [lead.id]: lead } })),
+  clearPendingMove: (id) =>
+    set((s) => {
+      const next = { ...s.pendingMoves };
+      delete next[id];
+      return { pendingMoves: next };
+    }),
 
-  // Multi-select
   selectedIds: [],
   toggleSelect: (id) =>
     set((s) => ({
@@ -90,26 +76,15 @@ export const useKanbanStore = create<KanbanStore>((set) => ({
         ? s.selectedIds.filter((x) => x !== id)
         : [...s.selectedIds, id],
     })),
+  setSelected: (ids) => set({ selectedIds: ids }),
   clearSelection: () => set({ selectedIds: [] }),
 
-  // Search
   searchQuery: "",
   setSearchQuery: (query) => set({ searchQuery: query }),
-
-  // Ordering — Newest first by default (new scrapes must be visible)
+  // Newest first by default (new scrapes must be visible)
   sortMode: "newest",
   setSortMode: (mode) => set({ sortMode: mode }),
-
-  // Advanced filters
-  filterHeatMin: 0,
-  filterTags: [],
-  setFilterHeatMin: (n) => set({ filterHeatMin: n }),
-  setFilterTags: (tags) => set({ filterTags: tags }),
-  applyFilters: (f) =>
-    set((s) => ({
-      filterHeatMin: f.heatMin ?? s.filterHeatMin,
-      filterTags: f.tags ?? s.filterTags,
-      searchQuery: f.search ?? s.searchQuery,
-    })),
-  resetFilters: () => set({ filterHeatMin: 0, filterTags: [], searchQuery: "" }),
+  filters: NO_FILTERS,
+  setFilters: (patch) => set((s) => ({ filters: { ...s.filters, ...patch } })),
+  resetFilters: () => set({ filters: NO_FILTERS, searchQuery: "" }),
 }));

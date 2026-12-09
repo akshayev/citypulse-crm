@@ -1,4 +1,4 @@
-import { BarChart3, LayoutGrid, Radar, Settings, User, type LucideIcon } from "lucide-react";
+import { BarChart3, Radar, Settings, User, Users, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   label: string;
@@ -8,20 +8,23 @@ export interface NavItem {
   adminOnly?: boolean;
 }
 
-/** Every page in the app. Items for later phases (Today, Leads, Map) are added when their pages exist. */
+/** Every page in the app. Items for later phases (Today, Map) are added when their pages exist. */
 export const NAV_ITEMS: NavItem[] = [
-  { label: "Pipeline", href: "/dashboard", icon: LayoutGrid, group: "work" },
+  { label: "Leads", href: "/dashboard", icon: Users, group: "work" },
   { label: "Analytics", href: "/dashboard/analytics", icon: BarChart3, group: "work" },
   { label: "Scrapes", href: "/dashboard/scrapes", icon: Radar, group: "admin", adminOnly: true },
   { label: "Settings", href: "/dashboard/settings", icon: Settings, group: "account" },
   { label: "Account", href: "/dashboard/account", icon: User, group: "account" },
 ];
 
+/** The Leads item covers the list, the board and every lead page. */
 export function isNavActive(pathname: string, href: string) {
-  return href === "/dashboard" ? pathname === href : pathname.startsWith(href);
+  if (href !== "/dashboard") return pathname.startsWith(href);
+  return pathname === href || pathname.startsWith("/dashboard/board") || pathname.startsWith("/dashboard/leads/");
 }
 
 export function pageTitleFor(pathname: string) {
+  if (pathname.startsWith("/dashboard/leads/")) return "Lead";
   return NAV_ITEMS.find((n) => isNavActive(pathname, n.href))?.label ?? "Dashboard";
 }
 

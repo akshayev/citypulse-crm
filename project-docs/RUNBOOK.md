@@ -107,7 +107,24 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
   `rejected_count`, `dnc_count`, `duplicate_count`, `possible_duplicate_count`,
   `searches_used`, `areas_used`, `exhausted` and a plain `message`.
 
-## 6. Common incidents
+## 6. Lead workspace (Phase 3)
+
+- **Search and counts** run in the database: `search_leads(jsonb)` and
+  `lead_counts(jsonb)`. Both respect row-level security, so reps only see their
+  own and unassigned leads. Filter keys are snake_case (`heat_min`).
+- **Logging a contact** goes through `log_lead_outcome` (call / WhatsApp / visit).
+  It claims an unassigned lead, writes the history entry and sets the next
+  follow-up, which is required unless the lead is Won or Lost.
+- **Lost always needs a reason** (`crm_leads` check constraint), whatever
+  writes the row.
+- **Add an outcome:** add it to `lib/leads/outcomes.ts` *and* to the allowed
+  list in `log_lead_outcome` (new migration).
+- **Add a lost reason:** `lib/leads/outcomes.ts` plus the
+  `crm_leads_lost_reason_valid` constraint (new migration).
+- **Add a stage:** `ALTER TYPE lead_status ADD VALUE` in its own migration,
+  then `lib/leads/stages.ts` and the `--stage-*` colour in `app/globals.css`.
+
+## 7. Common incidents
 
 | Symptom | First checks | Likely fix |
 |---------|--------------|-----------|

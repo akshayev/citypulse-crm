@@ -3,12 +3,15 @@
 import { useState } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
+import { useRouter } from "next/navigation";
 import { Ban, Flame, MapPin, MoveRight, Phone, Sparkles, Star } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { cn, getHeatScoreClass, formatPhone } from "@/lib/utils";
 import { useKanbanStore } from "@/store/kanban-store";
-import type { Lead } from "./kanban-board";
+import type { Lead } from "@/lib/leads/types";
+import { STAGES } from "@/lib/leads/stages";
+import { FollowUpText } from "@/components/leads/follow-up-text";
 import { useIsDesktop } from "@/lib/hooks/use-is-desktop";
 import { ShopAvatar } from "@/components/leads/shop-avatar";
 import { Badge } from "@/components/ui/badge";
@@ -77,18 +80,11 @@ const GENERIC_HOSTS = new Set([
   "nearbuy.com",
 ]);
 
-const STAGES = [
-  { id: "new", label: "New" },
-  { id: "contacting", label: "Contacting" },
-  { id: "won", label: "Won" },
-  { id: "lost", label: "Lost" },
-] as const;
-
 interface KanbanCardProps {
   lead: Lead;
   isDragging?: boolean;
   /** Move to another stage without dragging (phones, keyboards). */
-  onMove?: (leadId: string, status: Lead["status"], assignedTo: string | null) => void;
+  onMove?: (lead: Lead, status: Lead["status"]) => void;
 }
 
 /** Keeps clicks / pointer / key events inside controls from starting a drag or opening the lead. */
@@ -115,11 +111,14 @@ export function KanbanCard({ lead, isDragging = false, onMove }: KanbanCardProps
   const canDrag = useIsDesktop();
   const { attributes, listeners, setNodeRef, transform } = useDraggable({
     id: lead.id,
+    data: { lead },
     disabled: !canDrag,
   });
+  const router = useRouter();
+  const openLead = () => router.push(`/dashboard/leads/${lead.id}`);
 
-  const { openPitchModal, openLeadDetail, selectedIds, toggleSelect } =
-    useKanbanStore();
+  const selectedIds = useKanbanStore((s) => s.selectedIds);
+  const toggleSelect = useKanbanStore((s) => s.toggleSelect);
   const shop = lead.cleaned_shops;
   const isSelected = selectedIds.includes(lead.id);
 
@@ -157,7 +156,10 @@ export function KanbanCard({ lead, isDragging = false, onMove }: KanbanCardProps
       } = await supabase.auth.getUser();
 
       // Claim unassigned leads, otherwise RLS blocks the update for sales reps.
-      const updates: { status: string; assigned_to?: string } = { status: "lost" };
+      const updates: { status: string; lost_reason: string; assigned_to?: string } = {
+        status: "lost",
+        lost_reason: "do_not_contact",
+      };
       if (!lead.assigned_to && user) updates.assigned_to = user.id;
 
       const { data: updated, error } = await supabase
@@ -197,15 +199,6 @@ export function KanbanCard({ lead, isDragging = false, onMove }: KanbanCardProps
       }
       return entries.filter((e) => e.key !== "place_id").length;
     },
-    onMutate: async () => {
-      await queryClient.cancelQueries({ queryKey: ["leads"] });
-      // The board's query key is ["leads", limit, sortMode]; match by prefix.
-      const previous = queryClient.getQueriesData<Lead[]>({ queryKey: ["leads"] });
-      queryClient.setQueriesData<Lead[]>({ queryKey: ["leads"] }, (old) =>
-        old?.map((l) => (l.id === lead.id ? { ...l, status: "lost" } : l))
-      );
-      return { previous };
-    },
     onSuccess: (blocked) => {
       toast.success(
         blocked
@@ -213,9 +206,8 @@ export function KanbanCard({ lead, isDragging = false, onMove }: KanbanCardProps
           : "Lead rejected — it won't be scraped again."
       );
     },
-    onError: (err, _vars, context) => {
+    onError: (err) => {
       toast.error(err instanceof Error ? err.message : "Failed to reject lead.");
-      context?.previous.forEach(([key, data]) => queryClient.setQueryData(key, data));
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["leads"] });
@@ -244,9 +236,9 @@ export function KanbanCard({ lead, isDragging = false, onMove }: KanbanCardProps
         onKeyDown={(e) => {
           listeners?.onKeyDown?.(e);
           // Enter opens the lead; Space starts a keyboard drag (see sensors).
-          if (e.key === "Enter" && e.target === e.currentTarget) openLeadDetail(lead.id);
+          if (e.key === "Enter" && e.target === e.currentTarget) openLead();
         }}
-        onClick={() => openLeadDetail(lead.id)}
+        onClick={openLead}
         aria-label={`${name}, heat ${lead.heat_score}`}
         className={cn(
           "relative cursor-pointer space-y-2.5 rounded-xl border bg-card p-3 text-card-foreground shadow-sm transition-shadow hover:shadow-md",
@@ -316,6 +308,12 @@ export function KanbanCard({ lead, isDragging = false, onMove }: KanbanCardProps
           <p className="line-clamp-2 text-xs italic text-muted-foreground">&ldquo;{lead.reasoning}&rdquo;</p>
         )}
 
+        {lead.next_follow_up_at && (
+          <p className="text-xs">
+            <FollowUpText at={lead.next_follow_up_at} />
+          </p>
+        )}
+
         {visibleTags.length > 0 && (
           <div className="flex flex-wrap gap-1">
             {visibleTags.map((t) => (
@@ -332,7 +330,12 @@ export function KanbanCard({ lead, isDragging = false, onMove }: KanbanCardProps
         )}
 
         <StopProp className="flex gap-1.5">
-          <Button variant="secondary" size="sm" className="flex-1" onClick={() => openPitchModal(lead.id)}>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="flex-1"
+            onClick={() => router.push(`/dashboard/leads/${lead.id}#pitch`)}
+          >
             <Sparkles className="size-3.5" />
             AI pitch
           </Button>
@@ -346,7 +349,7 @@ export function KanbanCard({ lead, isDragging = false, onMove }: KanbanCardProps
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {STAGES.filter((st) => st.id !== lead.status).map((st) => (
-                  <DropdownMenuItem key={st.id} onSelect={() => onMove(lead.id, st.id, lead.assigned_to)}>
+                  <DropdownMenuItem key={st.id} onSelect={() => onMove(lead, st.id)}>
                     {st.label}
                   </DropdownMenuItem>
                 ))}

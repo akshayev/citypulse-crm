@@ -167,12 +167,13 @@ LEADS = [
         "heat_score": 25,
         "reasoning": "Website present, high rating and reviews — low priority.",
         "status": "lost",
+        "lost_reason": "not_interested",
     },
     {
         "place_id": "seed_koc_salon_1",
         "heat_score": 90,
         "reasoning": "No website, very low reviews — high-intent lead.",
-        "status": "contacting",
+        "status": "contacted",
     },
     {
         "place_id": "seed_mum_real_1",
@@ -196,7 +197,7 @@ LEADS = [
         "place_id": "seed_koc_plumb_1",
         "heat_score": 65,
         "reasoning": "No website; local-SEO + lead form would convert.",
-        "status": "contacting",
+        "status": "contacted",
     },
     {
         "place_id": "seed_mum_pet_1",

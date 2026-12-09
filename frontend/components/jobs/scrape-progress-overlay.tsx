@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, CheckCircle2, Check } from "lucide-react";
 import { createClient, createRealtimeClient } from "@/lib/supabase/client";
@@ -23,6 +24,7 @@ import {
 export function ScrapeProgressOverlay() {
   const { activeRunId, setActiveRunId } = useKanbanStore();
   const queryClient = useQueryClient();
+  const router = useRouter();
   const close = () => setActiveRunId(null);
 
   const { data: run } = useQuery<PipelineRun | null>({
@@ -191,6 +193,7 @@ export function ScrapeProgressOverlay() {
                   st.resetFilters();
                   st.setSortMode("newest");
                   close();
+                  router.push("/dashboard");
                 }}
               >
                 View leads

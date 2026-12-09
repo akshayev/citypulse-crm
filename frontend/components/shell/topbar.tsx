@@ -8,7 +8,7 @@ import { useKanbanStore } from "@/store/kanban-store";
 import { pageTitleFor } from "./nav-items";
 import { ThemeToggle } from "./theme-toggle";
 
-const SCRAPE_PAGES = ["/dashboard", "/dashboard/scrapes"];
+const SCRAPE_PAGES = ["/dashboard", "/dashboard/board", "/dashboard/scrapes"];
 
 export function Topbar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const pathname = usePathname();

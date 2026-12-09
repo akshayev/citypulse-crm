@@ -54,7 +54,6 @@ export function LeadTagsEditor({
         return;
       }
       queryClient.invalidateQueries({ queryKey: ["leads"] });
-      queryClient.invalidateQueries({ queryKey: ["lead-details", leadId] });
     } finally {
       setBusy(false);
     }

@@ -3,7 +3,17 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { X, Tag, Trash2 } from "lucide-react";
+import { MoveRight, X, Tag, Trash2 } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { LostReasonFields } from "@/components/leads/stage-change";
+import type { LostReason } from "@/lib/leads/outcomes";
+import { STAGES, type LeadStatus } from "@/lib/leads/stages";
 import { createClient } from "@/lib/supabase/client";
 import { useKanbanStore } from "@/store/kanban-store";
 import { useRole } from "@/lib/hooks/use-role";
@@ -19,13 +29,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-
-const STATUSES = [
-  { id: "new", label: "New" },
-  { id: "contacting", label: "Contacting" },
-  { id: "won", label: "Won" },
-  { id: "lost", label: "Lost" },
-] as const;
 
 interface SelectedLead {
   id: string;
@@ -45,6 +48,9 @@ export function BulkToolbar() {
   const [tagText, setTagText] = useState("");
   const { isAdmin } = useRole();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [askLost, setAskLost] = useState(false);
+  const [reason, setReason] = useState<LostReason | null>(null);
+  const [note, setNote] = useState("");
 
   if (selectedIds.length === 0) return null;
 
@@ -97,8 +103,20 @@ export function BulkToolbar() {
     }
   }
 
-  async function setStatus(status: string) {
+  async function setStatus(status: LeadStatus) {
+    if (status === "lost") {
+      setAskLost(true);
+      return;
+    }
     await applyToSelected(() => ({ status }));
+  }
+
+  async function moveToLost() {
+    if (!reason) return;
+    setAskLost(false);
+    await applyToSelected(() => ({ status: "lost", lost_reason: reason, lost_note: note.trim() || null }));
+    setReason(null);
+    setNote("");
   }
 
   async function addTag() {
@@ -142,14 +160,20 @@ export function BulkToolbar() {
       >
         <span className="text-sm font-medium text-foreground">{selectedIds.length} selected</span>
 
-        <div className="flex flex-wrap items-center gap-1">
-          <span className="mr-1 text-xs text-muted-foreground">Move to:</span>
-          {STATUSES.map((s) => (
-            <Button key={s.id} variant="outline" size="sm" onClick={() => setStatus(s.id)} disabled={busy}>
-              {s.label}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" disabled={busy}>
+              <MoveRight className="size-3.5" /> Move to…
             </Button>
-          ))}
-        </div>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            {STAGES.map((st) => (
+              <DropdownMenuItem key={st.id} onSelect={() => setStatus(st.id)}>
+                <span className={`size-2 rounded-full ${st.dot}`} aria-hidden /> {st.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         <form
           onSubmit={(e) => {
@@ -190,6 +214,26 @@ export function BulkToolbar() {
           <X className="size-4" />
         </Button>
       </div>
+
+      <Dialog open={askLost} onOpenChange={setAskLost}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              Move {selectedIds.length} lead{selectedIds.length === 1 ? "" : "s"} to Lost
+            </DialogTitle>
+            <DialogDescription>The same reason is saved on each of them.</DialogDescription>
+          </DialogHeader>
+          <LostReasonFields reason={reason} onReason={setReason} note={note} onNote={setNote} />
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setAskLost(false)}>
+              Cancel
+            </Button>
+            <Button onClick={moveToLost} disabled={!reason || busy}>
+              Move to Lost
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>

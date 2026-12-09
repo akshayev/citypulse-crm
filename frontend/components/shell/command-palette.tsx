@@ -15,25 +15,14 @@ import {
   CommandSeparator,
 } from "@/components/ui/command";
 import { ShopAvatar } from "@/components/leads/shop-avatar";
-import { createClient } from "@/lib/supabase/client";
+import { searchLeads } from "@/lib/leads/data";
+import { stageOf } from "@/lib/leads/stages";
+import type { Lead } from "@/lib/leads/types";
 import { useRole } from "@/lib/hooks/use-role";
 import { cn, getHeatScoreClass } from "@/lib/utils";
 import { useKanbanStore } from "@/store/kanban-store";
 import { visibleNav } from "./nav-items";
 import { useSignOut } from "./use-sign-out";
-
-interface LeadHit {
-  id: string;
-  heat_score: number;
-  status: string;
-  cleaned_shops: {
-    shop_name: string;
-    city: string | null;
-    niche: string | null;
-    thumbnail_url: string | null;
-    serpapi_thumbnail: string | null;
-  };
-}
 
 function useDebounced<T>(value: T, ms: number) {
   const [v, setV] = useState(value);
@@ -50,32 +39,18 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const { isAdmin } = useRole();
   const { resolvedTheme, setTheme } = useTheme();
   const signOut = useSignOut();
-  const openLeadDetail = useKanbanStore((s) => s.openLeadDetail);
   const openScrapeModal = useKanbanStore((s) => s.openScrapeModal);
   const [query, setQuery] = useState("");
   const debounced = useDebounced(query.trim(), 250);
 
-  const { data: leads = [], isFetching } = useQuery<LeadHit[]>({
-    queryKey: ["palette-leads", debounced],
+  const { data: leads = [], isFetching } = useQuery<Lead[]>({
+    queryKey: ["leads", "palette", debounced],
     enabled: open && debounced.length >= 2,
     staleTime: 15_000,
-    queryFn: async () => {
-      // Escape LIKE wildcards and PostgREST separators in what the user typed.
-      const term = debounced.replace(/[%_\\,()]/g, " ").trim();
-      const { data, error } = await createClient()
-        .from("crm_leads")
-        .select(
-          "id, heat_score, status, cleaned_shops!inner(shop_name, city, niche, thumbnail_url, serpapi_thumbnail)"
-        )
-        .ilike("cleaned_shops.shop_name", `%${term}%`)
-        .order("heat_score", { ascending: false })
-        .limit(8);
-      if (error) throw error;
-      return (data ?? []) as unknown as LeadHit[];
-    },
+    queryFn: async () => (await searchLeads({ q: debounced, sort: "hottest", limit: 8 })).leads,
   });
 
-  // ⌘K / Ctrl+K toggles; "/" opens the board search on the Pipeline page.
+  // ⌘K / Ctrl+K toggles; "/" focuses the search box on the Leads and Board views.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -135,20 +110,20 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
               <CommandItem
                 key={l.id}
                 value={`lead-${l.id}`}
-                onSelect={() => run(() => openLeadDetail(l.id))}
+                onSelect={() => run(() => router.push(`/dashboard/leads/${l.id}`))}
                 className="gap-3"
               >
                 <ShopAvatar
-                  name={l.cleaned_shops.shop_name}
-                  thumbnailUrl={l.cleaned_shops.thumbnail_url}
-                  serpapiThumbnail={l.cleaned_shops.serpapi_thumbnail}
-                  colorKey={l.cleaned_shops.niche}
+                  name={l.cleaned_shops?.shop_name ?? "Unknown business"}
+                  thumbnailUrl={l.cleaned_shops?.thumbnail_url}
+                  serpapiThumbnail={l.cleaned_shops?.serpapi_thumbnail}
+                  colorKey={l.cleaned_shops?.niche}
                   className="size-8 rounded-md"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm">{l.cleaned_shops.shop_name}</span>
+                  <span className="block truncate text-sm">{l.cleaned_shops?.shop_name ?? "Unknown business"}</span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    {[l.cleaned_shops.city, l.status].filter(Boolean).join(" · ")}
+                    {[l.cleaned_shops?.city, stageOf(l.status).label].filter(Boolean).join(" · ")}
                   </span>
                 </span>
                 <span
@@ -192,7 +167,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           </>
         )}
         {q.length < 2 && leads.length === 0 && (
-          <p className="px-4 pb-3 pt-1 text-xs text-muted-foreground">Type 2+ letters to search leads by name.</p>
+          <p className="px-4 pb-3 pt-1 text-xs text-muted-foreground">Type 2+ letters to search leads by name, city or phone.</p>
         )}
       </CommandList>
     </CommandDialog>

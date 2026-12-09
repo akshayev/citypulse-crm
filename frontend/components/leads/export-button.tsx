@@ -1,29 +1,17 @@
 "use client";
 
-import { Spinner } from "@/components/ui/spinner";
-import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
-import { createClient } from "@/lib/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { rowsToCsv, downloadCsv } from "@/lib/csv";
-
-interface ExportRow {
-  heat_score: number;
-  status: string;
-  reasoning: string | null;
-  tags: string[] | null;
-  created_at: string;
-  cleaned_shops: {
-    shop_name: string | null;
-    phone: string | null;
-    website: string | null;
-    address: string | null;
-    city: string | null;
-    rating: number | null;
-    review_count: number | null;
-  } | null;
-}
+import { searchLeads } from "@/lib/leads/data";
+import { lostReasonLabel, outcomeLabel } from "@/lib/leads/outcomes";
+import { stageOf } from "@/lib/leads/stages";
+import type { Lead } from "@/lib/leads/types";
+import { useLeadFilters } from "@/lib/hooks/use-lead-filters";
+import { useKanbanStore } from "@/store/kanban-store";
 
 const HEADERS = [
   "Shop Name",
@@ -34,35 +22,40 @@ const HEADERS = [
   "Rating",
   "Reviews",
   "Heat Score",
-  "Status",
+  "Stage",
+  "Next Follow-up",
+  "Last Contacted",
+  "Last Outcome",
+  "Lost Reason",
+  "Deal Value",
   "Tags",
   "Reasoning",
   "Created At",
 ];
 
 const EXPORT_LIMIT = 5000;
+const PAGE = 200;
 
-/** Exports the leads the user can see (RLS-scoped) to a CSV (D3). */
+/** Exports the current view (same search, filters and sort) to CSV. */
 export function ExportButton() {
+  const filters = useLeadFilters();
+  const sort = useKanbanStore((s) => s.sortMode);
   const [busy, setBusy] = useState(false);
 
   async function handleExport() {
     setBusy(true);
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("crm_leads")
-        .select(
-          "heat_score,status,reasoning,tags,created_at,cleaned_shops(shop_name,phone,website,address,city,rating,review_count)"
-        )
-        .order("created_at", { ascending: false })
-        .limit(EXPORT_LIMIT);
-
-      if (error) throw error;
-      const leads = (data ?? []) as unknown as ExportRow[];
+      const leads: Lead[] = [];
+      let total = 0;
+      do {
+        const page = await searchLeads({ ...filters, sort, limit: PAGE, offset: leads.length });
+        total = page.total || total;
+        if (page.leads.length === 0) break;
+        leads.push(...page.leads);
+      } while (leads.length < Math.min(total, EXPORT_LIMIT));
 
       if (leads.length === 0) {
-        toast.info("No leads to export.");
+        toast.info("No leads match this view.");
         return;
       }
 
@@ -77,7 +70,12 @@ export function ExportButton() {
           s?.rating,
           s?.review_count,
           l.heat_score,
-          l.status,
+          stageOf(l.status).label,
+          l.next_follow_up_at,
+          l.last_contacted_at,
+          outcomeLabel(l.last_outcome),
+          l.lost_reason ? lostReasonLabel(l.lost_reason) : null,
+          l.deal_value,
           l.tags,
           l.reasoning,
           l.created_at,
@@ -86,7 +84,7 @@ export function ExportButton() {
 
       const stamp = new Date().toISOString().slice(0, 10);
       downloadCsv(`citypulse-leads-${stamp}.csv`, rowsToCsv(HEADERS, rows));
-      const capped = leads.length === EXPORT_LIMIT ? ` (capped at ${EXPORT_LIMIT})` : "";
+      const capped = total > leads.length ? ` (first ${leads.length} of ${total})` : "";
       toast.success(`Exported ${leads.length} leads${capped}.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Export failed.");

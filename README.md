@@ -13,7 +13,7 @@
 [![Supabase](https://img.shields.io/badge/Supabase-Postgres+Auth+Realtime-3FCF8E?logo=supabase&logoColor=white)](https://supabase.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-An event-driven, AI-enriched lead-generation CRM built around a **Bronze → Silver → Gold medallion data pipeline**. Scrapes local-business data, cleans & compliance-filters it, scores each lead 0–100 with an LLM, and serves it to a real-time sales Kanban board.
+An event-driven, AI-enriched lead-generation CRM built around a **Bronze → Silver → Gold medallion data pipeline**. Scrapes local-business data, cleans & compliance-filters it, scores each lead 0–100 with an LLM, and serves it to a real-time sales workspace: a searchable lead list, a Kanban board and a page per lead.
 
 [Features](#-features) · [Quick Start](#-quick-start) · [Architecture](#-architecture) · [API Reference](#-api-reference) · [Contributing](#-contributing)
 
@@ -35,7 +35,7 @@ CityPulse CRM is a **data-engineering portfolio project** that demonstrates a co
 2. The backend pulls business listings via SerpApi (with a best-effort Selenium fallback) → **Bronze**
 3. Data is **cleaned**, normalized, and filtered against a Do-Not-Contact registry → **Silver**
 4. An LLM assigns each business a **Heat Score (0–100)** with reasoning → **Gold**
-5. Scored leads stream into a **real-time Kanban board**; reps drag leads through `new → contacting → won / lost` and generate AI cold-outreach pitches
+5. Scored leads stream into a **real-time lead list and Kanban board**; reps call, message or visit, log the result with the next follow-up date, and move leads through `new → contacted → interested → proposal → negotiating → won / lost`
 
 ---
 
@@ -51,12 +51,15 @@ CityPulse CRM is a **data-engineering portfolio project** that demonstrates a co
 - 📊 **Pipeline Observability** — Per-run metrics, LLM token/cost tracking, `/api/metrics` endpoint
 
 ### CRM & Product
-- 📋 **Real-time Kanban Board** — Drag-and-drop with optimistic UI updates via Supabase Realtime
-- ✉️ **AI Pitch Generator** — Streaming cold-outreach scripts with Gemini/Groq
+- 🔎 **Lead list** — Server-side search, filters (stage, heat, city, niche, tags, follow-up due, owner), counts and paging over every lead
+- 📋 **Real-time Kanban Board** — Seven stages, drag-and-drop with optimistic UI updates via Supabase Realtime
+- 👤 **Lead page** — Call, WhatsApp, directions, score explanation and full history
+- ✅ **Outcome logging** — Every call, message or visit records what happened, the next follow-up and, for lost leads, why
+- ✉️ **WhatsApp messages** — AI drafts in English, Malayalam or Hindi; edit, then send from your own WhatsApp (never automated)
 - 🏷️ **Lead Tags & Bulk Actions** — Multi-select leads, bulk status changes, tag management
 - 📝 **Activity Timeline** — Per-lead notes and activity history
 - 🔍 **Saved Filters & Search** — Persistent filter presets across sessions
-- 📤 **CSV Export** — Export filtered leads with one click
+- 📤 **CSV Export** — Export the current view (up to 5,000 leads)
 - 📈 **Analytics Dashboard** — Pipeline funnel visualization + FinOps budget meter
 - 🛡️ **DNC Registry** — Do-Not-Contact compliance management in Settings
 
@@ -243,14 +246,15 @@ citypulse-crm/
 ├── frontend/
 │   ├── app/
 │   │   ├── (auth)/                     # login, signup, forgot-password, reset-password
-│   │   ├── dashboard/                  # Kanban board, analytics, settings, account
+│   │   ├── dashboard/                  # Lead list, board, lead page, scrapes, analytics, settings, account
 │   │   ├── api/                        # Auth-gated route handlers (scrape, usage, generate-pitch, metrics, dlq)
 │   │   ├── layout.tsx                  # Root layout with providers
 │   │   ├── page.tsx                    # Landing page
 │   │   ├── error.tsx                   # Global error boundary
 │   │   └── globals.css                 # Design system tokens
 │   ├── components/
-│   │   ├── kanban/                     # Board, card, column, pitch generator, modal, bulk toolbar, filters, export
+│   │   ├── kanban/                     # Board, card, column, bulk toolbar
+│   │   ├── leads/                      # List, filters, outcome dialog, message panel, history, export
 │   │   ├── forms/                      # Reusable form components
 │   │   ├── jobs/                       # Active jobs panel
 │   │   └── providers/                  # React Query, Supabase providers
@@ -293,7 +297,8 @@ cleaned_shops (Silver)
 
 crm_leads (Gold)
   id PK · place_id UNIQUE →cleaned_shops · heat_score(0-100) · reasoning
-  · status(new|contacting|won|lost) · assigned_to→auth.users · pitch_script
+  · status(new|contacted|interested|proposal|negotiating|won|lost) · assigned_to→auth.users · pitch_script
+  · next_follow_up_at · last_contacted_at · last_outcome · lost_reason · deal_value
   · tags TEXT[] · column_order · created_at · updated_at
 
 ─── Supporting Tables ───

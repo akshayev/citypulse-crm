@@ -4,8 +4,9 @@ export const dynamic = "force-dynamic";
 
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
-import { createClient } from "@/lib/supabase/client";
 import { useRole } from "@/lib/hooks/use-role";
+import { useLeadCounts } from "@/lib/leads/data";
+import { STAGES } from "@/lib/leads/stages";
 import {
   BarChart3,
   Flame,
@@ -22,21 +23,14 @@ import {
  */
 export default function AnalyticsPage() {
   const { isAdmin } = useRole();
-  // Fetch leads for stats
+  // Counted in the database, so totals stay right past any row limit.
   const {
-    data: leads = [],
+    data: stageCounts = [],
+    byStatus,
+    total: totalLeads,
     isError: leadsError,
     refetch: refetchLeads,
-  } = useQuery({
-    queryKey: ["leads"],
-    queryFn: async () => {
-      const supabase = createClient();
-      const { data } = await supabase
-        .from("crm_leads")
-        .select("id, heat_score, status");
-      return data || [];
-    },
-  });
+  } = useLeadCounts();
 
   // Fetch API usage
   const { data: usage } = useQuery({
@@ -74,16 +68,11 @@ export default function AnalyticsPage() {
     refetchInterval: 30000,
   });
 
-  const totalLeads = leads.length;
-  const newLeads = leads.filter((l) => l.status === "new").length;
-  const contactingLeads = leads.filter((l) => l.status === "contacting").length;
-  const wonLeads = leads.filter((l) => l.status === "won").length;
-  const lostLeads = leads.filter((l) => l.status === "lost").length;
+  const wonLeads = byStatus.won ?? 0;
+  const lostLeads = byStatus.lost ?? 0;
   const avgHeatScore =
     totalLeads > 0
-      ? Math.round(
-          leads.reduce((sum, l) => sum + (l.heat_score || 0), 0) / totalLeads
-        )
+      ? Math.round(stageCounts.reduce((sum, c) => sum + c.avg_heat * c.n, 0) / totalLeads)
       : 0;
 
   const geminiUsage = usage?.gemini_calls || 0;
@@ -135,16 +124,16 @@ export default function AnalyticsPage() {
           <BarChart3 className="w-4 h-4 text-primary" />
           Pipeline Breakdown
         </h2>
-        <div className="grid grid-cols-4 gap-4">
-          <PipelineBar label="New" count={newLeads} total={totalLeads} color="bg-info" />
-          <PipelineBar
-            label="Contacting"
-            count={contactingLeads}
-            total={totalLeads}
-            color="bg-warning"
-          />
-          <PipelineBar label="Won" count={wonLeads} total={totalLeads} color="bg-success" />
-          <PipelineBar label="Lost" count={lostLeads} total={totalLeads} color="bg-destructive" />
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-7">
+          {STAGES.map((stage) => (
+            <PipelineBar
+              key={stage.id}
+              label={stage.label}
+              count={byStatus[stage.id] ?? 0}
+              total={totalLeads}
+              color={stage.dot}
+            />
+          ))}
         </div>
       </div>
 

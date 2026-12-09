@@ -12,17 +12,24 @@ export const runtime = "edge";
  * via Server-Sent Events (SSE).
  */
 
-// Exact system prompt from 11-LLM-Prompt-Architecture.md
-const COLD_SCRIPT_SYSTEM_PROMPT = `You are a world-class B2B sales closer. Write a short, highly personalized WhatsApp outreach message (under 75 words) to the owner of {shop_name}. 
-Context: {reasoning_from_heat_score}
+import { getRouteUser, unauthorized } from "@/lib/auth/require-user";
+
+// System prompt from 11-LLM-Prompt-Architecture.md, plus the output language.
+const OUTREACH_SYSTEM_PROMPT = `You are a world-class B2B sales closer. Write a short, highly personalized WhatsApp outreach message (under 75 words) to the owner of {shop_name}.
 Rules:
 1. Do not use generic greetings like "Dear Sir/Madam."
 2. Immediately state the specific digital problem identified in the context.
 3. Propose a quick, low-friction solution.
 4. End with a soft call to action.
-5. Output plain text only. Do not use markdown formatting or emojis.`;
+5. Use only facts given in the context. Do not invent prices, results or claims.
+6. Output plain text only. Do not use markdown formatting or emojis.
+7. {language_rule}`;
 
-import { getRouteUser, unauthorized } from "@/lib/auth/require-user";
+const LANGUAGE_RULES: Record<string, string> = {
+  en: "Write in simple, friendly English.",
+  ml: "Write in natural, conversational Malayalam, using Malayalam script. Common English words such as website or Google are fine. Keep the business name as given.",
+  hi: "Write in natural, conversational Hindi, using Devanagari script. Common English words such as website or Google are fine. Keep the business name as given.",
+};
 
 // Best-effort per-user burst limiter. This lives in-memory per warm isolate, so
 // it is NOT a distributed guarantee — the durable, cross-instance cap is the
@@ -61,16 +68,22 @@ export async function POST(request: Request) {
 
     // Only a lead id is accepted from the client; shop details come from the
     // database under the caller's RLS so arbitrary prompts can't be injected.
-    const { leadId } = await request.json().catch(() => ({}));
+    const { leadId, language = "en" } = await request.json().catch(() => ({}));
     if (typeof leadId !== "string" || !/^[0-9a-fA-F-]{36}$/.test(leadId)) {
       return new Response(JSON.stringify({ error: "A valid leadId is required." }), {
         status: 400,
         headers: { "Content-Type": "application/json" },
       });
     }
+    if (typeof language !== "string" || !Object.hasOwn(LANGUAGE_RULES, language)) {
+      return new Response(JSON.stringify({ error: "Unsupported language." }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
     const { data: lead } = await supabase
       .from("crm_leads")
-      .select("heat_score, reasoning, cleaned_shops(shop_name, city)")
+      .select("heat_score, reasoning, cleaned_shops(shop_name, city, website, rating, review_count)")
       .eq("id", leadId)
       .single();
     if (!lead) {
@@ -105,12 +118,18 @@ export async function POST(request: Request) {
     }
 
     // Build the personalized prompt
-    const systemPrompt = COLD_SCRIPT_SYSTEM_PROMPT
-      .replace("{shop_name}", shopName)
-      .replace("{reasoning_from_heat_score}", reasoning);
+    const systemPrompt = OUTREACH_SYSTEM_PROMPT
+      .replace("{shop_name}", () => shopName)
+      .replace("{language_rule}", LANGUAGE_RULES[language]);
 
-    const userPrompt = `Generate a cold outreach message for ${shopName} located in ${city}. 
-Their heat score is ${heatScore}/100. 
+    const facts = [
+      shop?.website ? `They have a website: ${shop.website}` : "They have no website.",
+      shop?.rating ? `Google rating ${shop.rating} from ${shop.review_count ?? 0} reviews.` : "No Google rating yet.",
+    ].join(" ");
+
+    const userPrompt = `Generate a cold outreach message for ${shopName} located in ${city}.
+Facts: ${facts}
+Their heat score is ${heatScore}/100.
 Context: ${reasoning}`;
 
     // Stream the response via the Vercel AI SDK, preferring Gemini and falling
