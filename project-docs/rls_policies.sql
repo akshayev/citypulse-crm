@@ -231,3 +231,7 @@ CREATE POLICY "saved_filters_insert_own"
 CREATE POLICY "saved_filters_delete_own"
     ON saved_filters FOR DELETE TO authenticated
     USING (user_id = auth.uid());
+
+-- Pin search_path on SECURITY DEFINER helpers (mirrors migration 20261209000000)
+ALTER FUNCTION is_admin() SET search_path = public;
+ALTER FUNCTION set_default_app_role() SET search_path = public;

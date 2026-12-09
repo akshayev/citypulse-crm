@@ -112,7 +112,7 @@ Context: ${reasoning}`;
     // Stream the response via the Vercel AI SDK, preferring Gemini and falling
     // back to the free Groq tier when Gemini errors (e.g. quota or key issues).
     const geminiModel = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-    const groqModel = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+    const groqModel = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
     const hasGroq = !!process.env.GROQ_API_KEY;
 
     const encoder = new TextEncoder();

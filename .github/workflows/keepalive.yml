@@ -1,0 +1,28 @@
+name: Supabase Keep-Alive
+
+# Free Supabase projects are paused after ~7 days without activity, which
+# removes their hostname and makes every login fail with "Failed to fetch".
+# This job runs a real (trivial) query every 2 days so the project is never idle.
+#
+# Requires repo secret SUPABASE_DB_URL (the same session-pooler connection
+# string used by backup.yml). Skips cleanly if it is absent.
+
+on:
+  schedule:
+    - cron: "17 6 */2 * *" # 06:17 UTC every 2nd day
+  workflow_dispatch: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query the database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "SUPABASE_DB_URL not set — skipping keep-alive."
+            exit 0
+          fi
+          sudo apt-get install -y --no-install-recommends postgresql-client >/dev/null
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -At -c "select now(), count(*) from public.crm_leads;"

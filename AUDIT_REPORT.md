@@ -55,3 +55,26 @@ Login/logout redirects; anonymous `/dashboard` → `/login`; anonymous API route
 - [ ] `pip-audit` and `npm audit` clean on the deploy machine
 - [ ] One real scrape → score → pitch smoke test as admin; reject + re-scrape confirms DNC block
 - [ ] Backups workflow (`.github/workflows/backup.yml`) secrets configured
+
+---
+
+## Update 2026-12-09 (later): auth "Failed to fetch", provider checks, keep-alive
+
+**Root cause of "Failed to fetch":** the Supabase project hostname (`ibayxzyxkybxjlpvgiwj.supabase.co`) no longer resolves (NXDOMAIN): a free project that is paused/deleted loses its DNS name, so every browser auth call fails. Not a code bug; login/signup work against a local Supabase.
+
+**Done**
+- Login, signup, forgot- and reset-password show a clear "Can't reach the authentication server" message (`frontend/lib/supabase/auth-errors.ts`). Forgot-password no longer claims "email sent" when the server is unreachable. Verified against the real dead host and a healthy local stack.
+- New `GET /api/health` reports Supabase reachability (503 + hint when down) for uptime monitors.
+- New `.github/workflows/keepalive.yml` (every 2 days) + RUNBOOK section. Needs the `SUPABASE_DB_URL` repo secret; without it both keep-alive and the daily backup silently skip (probably why the project went idle).
+- Quota-RPC lock-down folded into `project-docs/schema.sql` / `rls_policies.sql`, so the documented new-install path (`schema` → `rls` → `--baseline`) now yields the locked-down grants (verified in Postgres). Earlier docs would have skipped it.
+
+**Provider checks (live, one tiny request each)**
+| Provider | Result |
+|---|---|
+| Gemini | key valid, `gemini-2.5-flash` exists and answers (200). Newer `gemini-3.5-flash` is available. Free-tier limits are not exposed via the API; check Google AI Studio → Usage. |
+| Groq | key valid, but **`llama-3.3-70b-versatile` no longer exists (404)**, so the fallback was broken. Switched default to `openai/gpt-oss-120b` (valid JSON in the scorer's request shape, ~0.6 s). Free limits seen: 1000 requests/day, 8000 tokens/minute. |
+| SerpApi | Free plan, 250 searches/month, all 250 left, account active. |
+
+Caps: `MAX_SCRAPER_RUNS_PER_DAY=50` could use the whole monthly SerpApi allowance in 5 days; consider a lower cap. `MAX_GEMINI_CALLS_PER_DAY=1000` is likely above the real Gemini free limit, which is fine now that the Groq fallback works.
+
+**Still needed from you:** restore/recreate the Supabase project, update the two local env files (`GROQ_MODEL` was already updated in them), set the `SUPABASE_DB_URL` GitHub secret.

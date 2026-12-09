@@ -256,3 +256,15 @@ GRANT EXECUTE ON FUNCTION merge_lead_tags(text[], text[]) TO service_role;
 -- ==============================================================================
 ALTER PUBLICATION supabase_realtime ADD TABLE crm_leads;
 ALTER PUBLICATION supabase_realtime ADD TABLE pipeline_runs;
+
+-- ==============================================================================
+-- Lock down FinOps quota RPCs (mirrors migration 20261209000000_lock_down_quota_rpcs)
+-- increment_scraper_runs: backend (service role) only.
+-- increment_gemini_calls: signed-in users (pitch route) + service role; never anon.
+-- ==============================================================================
+REVOKE ALL ON FUNCTION increment_scraper_runs(integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION increment_scraper_runs(integer) TO service_role;
+REVOKE ALL ON FUNCTION increment_gemini_calls(integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION increment_gemini_calls(integer) TO authenticated, service_role;
+ALTER FUNCTION increment_gemini_calls(integer) SET search_path = public;
+ALTER FUNCTION increment_scraper_runs(integer) SET search_path = public;

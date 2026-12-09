@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/client";
+import { authErrorMessage } from "@/lib/supabase/auth-errors";
 
 /**
  * Reset-password page (C1). Landed on from the recovery email. Supabase's
@@ -79,7 +80,7 @@ export default function ResetPasswordPage() {
 
     setIsLoading(false);
     if (error) {
-      setServerError(error.message);
+      setServerError(authErrorMessage(error));
       return;
     }
     setPhase("done");

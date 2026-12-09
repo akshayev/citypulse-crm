@@ -52,6 +52,12 @@ Point-in-time recovery is the first line of defence. **Manual step (requires acc
 - `SUPABASE_DB_URL` — the session-pooler connection string (`postgresql://postgres.<ref>:<pw>@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres`).
 The workflow is a no-op (skips) if the secret is absent, so forks don't fail.
 
+### c) Keep the free Supabase project from pausing
+Free-tier projects are **paused after ~7 days of inactivity**; a paused project loses its hostname, so login/signup fail with "Failed to fetch" (the app now shows a clear message, and `GET /api/health` on the frontend reports `supabase: unreachable`).
+- `.github/workflows/keepalive.yml` runs a trivial query every 2 days using the `SUPABASE_DB_URL` secret. **The secret must be set or the job (and the daily backup) silently skip.**
+- If it already paused: Supabase Dashboard → project → **Restore project** (restorable for a limited window; after that only a backup download remains).
+- Point an uptime monitor (e.g. UptimeRobot free) at `https://<frontend>/api/health` to be alerted.
+
 ### Restore drill (do this at least once)
 ```
 # From a pg_dump artifact:

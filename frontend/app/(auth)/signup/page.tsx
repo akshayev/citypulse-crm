@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/client";
+import { authErrorMessage } from "@/lib/supabase/auth-errors";
 
 /**
  * Signup Form Schema (spec: 07-Forms-and-Validation.md)
@@ -43,23 +44,31 @@ export default function SignupPage() {
     setServerError(null);
 
     const supabase = createClient();
-    const { data: signupData, error } = await supabase.auth.signUp({
-      email: data.email,
-      password: data.password,
-      options: {
-        emailRedirectTo: `${window.location.origin}/login`,
-        data: {
-          // Only non-privileged profile data here. The role lives in
-          // app_metadata (set server-side by a DB trigger), because
-          // user_metadata is editable by the user and must NOT be trusted
-          // for authorization.
-          full_name: data.fullName,
+    let signupResult: Awaited<ReturnType<typeof supabase.auth.signUp>>;
+    try {
+      signupResult = await supabase.auth.signUp({
+        email: data.email,
+        password: data.password,
+        options: {
+          emailRedirectTo: `${window.location.origin}/login`,
+          data: {
+            // Only non-privileged profile data here. The role lives in
+            // app_metadata (set server-side by a DB trigger), because
+            // user_metadata is editable by the user and must NOT be trusted
+            // for authorization.
+            full_name: data.fullName,
+          },
         },
-      },
-    });
+      });
+    } catch (e) {
+      setServerError(authErrorMessage(e instanceof Error ? e : { message: "Failed to fetch" }));
+      setIsLoading(false);
+      return;
+    }
+    const { data: signupData, error } = signupResult;
 
     if (error) {
-      setServerError(error.message);
+      setServerError(authErrorMessage(error));
       setIsLoading(false);
       return;
     }

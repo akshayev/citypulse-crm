@@ -333,7 +333,7 @@ All endpoints (except health) require `X-API-Key` header authentication.
 | `GEMINI_API_KEY` | ✅ | Google Gemini API key |
 | `SERPAPI_KEY` | — | SerpApi key (required for scraping) |
 | `GROQ_API_KEY` | — | Groq API key (free LLM fallback) |
-| `GROQ_MODEL` | — | Groq model name (default: `llama-3.3-70b-versatile`) |
+| `GROQ_MODEL` | — | Groq model name (default: `openai/gpt-oss-120b`) |
 | `BACKEND_API_KEY` | ✅ | Shared secret with frontend proxy (prod rejects defaults) |
 | `APP_ENV` | — | `development` / `production` |
 | `MAX_GEMINI_CALLS_PER_DAY` | — | FinOps cap (default: `50`) |

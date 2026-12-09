@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/client";
+import { authErrorMessage, isNetworkError } from "@/lib/supabase/auth-errors";
 
 /**
  * Forgot-password page (C1). Sends a Supabase recovery email that links back
@@ -40,12 +41,16 @@ export default function ForgotPasswordPage() {
 
     setIsLoading(false);
     // Don't leak whether the email exists — show the same success either way.
+    if (error && isNetworkError(error)) {
+      setServerError(authErrorMessage(error));
+      return;
+    }
     if (error && !/rate|limit/i.test(error.message)) {
       setSent(true);
       return;
     }
     if (error) {
-      setServerError(error.message);
+      setServerError(authErrorMessage(error));
       return;
     }
     setSent(true);

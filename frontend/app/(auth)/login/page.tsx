@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/client";
+import { authErrorMessage, isNetworkError } from "@/lib/supabase/auth-errors";
 
 /**
  * Login Form Schema (spec: 07-Forms-and-Validation.md)
@@ -54,15 +55,20 @@ export default function LoginPage() {
     setResendMsg(null);
 
     const supabase = createClient();
-    const { error } = await supabase.auth.signInWithPassword({
-      email: data.email,
-      password: data.password,
-    });
+    let error: { name?: string; message: string } | null;
+    try {
+      ({ error } = await supabase.auth.signInWithPassword({
+        email: data.email,
+        password: data.password,
+      }));
+    } catch (e) {
+      error = { message: e instanceof Error ? e.message : "Failed to fetch" };
+    }
 
     if (error) {
-      setServerError(error.message);
+      setServerError(authErrorMessage(error));
       // Supabase returns "Email not confirmed" — offer a resend in that case.
-      if (/confirm/i.test(error.message)) {
+      if (!isNetworkError(error) && /confirm/i.test(error.message)) {
         setUnconfirmedEmail(data.email);
         setShowConfirmHint(true);
       }
@@ -84,7 +90,7 @@ export default function LoginPage() {
     });
     setResendMsg(
       error
-        ? `Could not resend: ${error.message}`
+        ? `Could not resend: ${authErrorMessage(error)}`
         : "Confirmation email sent — check your inbox."
     );
   }
