@@ -8,6 +8,15 @@ export async function POST(request: Request) {
   const { user } = await getRouteUser();
   if (!user) return unauthorized();
 
+  // Only admins may spend scrape/AI budget. Role lives in app_metadata, which
+  // users cannot edit (user_metadata would be spoofable).
+  if (user.app_metadata?.role !== "admin") {
+    return new Response(JSON.stringify({ detail: "Admin access required." }), {
+      status: 403,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
   if (!BACKEND_API_KEY) {
     return new Response(
       JSON.stringify({ detail: "Backend API key is not configured on the frontend server." }),

@@ -8,6 +8,7 @@ Runs the full Bronze → Silver → Gold pipeline.
 """
 
 import asyncio
+import hmac
 import logging
 import time
 from contextlib import asynccontextmanager
@@ -302,8 +303,10 @@ class ScrapeResponse(BaseModel):
 
 async def verify_api_key(x_api_key: str = Header(None)):
     """Simple API Key verification for backend webhooks."""
-    expected_key = getattr(settings, "backend_api_key", "dev-secret-key-123")
-    if not x_api_key or x_api_key != expected_key:
+    expected_key = settings.backend_api_key
+    if not x_api_key or not hmac.compare_digest(
+        x_api_key.encode(), expected_key.encode()
+    ):
         raise HTTPException(status_code=401, detail="Unauthorized: Invalid API Key")
     return x_api_key
 

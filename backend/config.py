@@ -3,6 +3,8 @@ CityPulse CRM — Backend Configuration
 Loads environment variables and provides app-wide settings.
 """
 
+import warnings
+
 from pydantic import model_validator
 from pydantic_settings import BaseSettings
 from typing import List
@@ -70,6 +72,12 @@ class Settings(BaseSettings):
             raise ValueError(
                 "BACKEND_API_KEY must be set to a strong, non-default value when "
                 "APP_ENV=production (got an insecure placeholder)."
+            )
+        if self.app_env != "production" and self.backend_api_key in _INSECURE_API_KEYS:
+            warnings.warn(
+                "BACKEND_API_KEY is an insecure placeholder. Set a strong value "
+                "and APP_ENV=production before deploying.",
+                stacklevel=2,
             )
         return self
 

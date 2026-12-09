@@ -13,5 +13,6 @@
 # SUPABASE_SERVICE_ROLE_KEY
 # SERPAPI_KEY
 # GEMINI_API_KEY
+# APP_ENV=production (REQUIRED: enables the insecure-key startup guard)
 # BACKEND_API_KEY (shared secret used by frontend server proxy)
 # CORS_ORIGINS (set to your Vercel frontend URL)
