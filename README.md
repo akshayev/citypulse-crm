@@ -160,9 +160,11 @@ cp backend/.env.example backend/.env      # Fill in your Supabase + API keys
 # Create frontend/.env.local with Supabase anon key + backend URL (see Environment Variables below)
 
 # 3. Apply database schema to your Supabase project
-#    Run project-docs/schema.sql → rls_policies.sql in the Supabase SQL Editor
-#    Then apply migrations:
-SUPABASE_DB_URL=postgresql://... python scripts/run_migrations.py
+#    NEW project: run project-docs/schema.sql → rls_policies.sql in the Supabase SQL Editor
+#    (they already include every migration), then mark migrations as applied:
+SUPABASE_DB_URL=postgresql://... python scripts/run_migrations.py --baseline
+#    EXISTING project: just apply pending migrations:
+#    SUPABASE_DB_URL=postgresql://... python scripts/run_migrations.py
 
 # 4. Start everything
 make up                                   # Backend → :8000, Frontend → :3000

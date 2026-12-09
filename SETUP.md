@@ -70,7 +70,10 @@ cp .env.local.example .env.local  # If the example file exists, else create manu
 
 Before starting the app, you need to apply the schema to your Supabase project.
 
-### Option A: Via Python Migration Script (Recommended)
+### Option A: Via Python Migration Script (existing databases)
+Use this to apply pending migrations to a database that already has the schema.
+For a brand-new project use Option B, then run the script once with `--baseline`
+(it marks every migration as applied, because `schema.sql` already includes them).
 From the root of the project:
 ```bash
 # Ensure SUPABASE_DB_URL is set in backend/.env, or pass it inline:
@@ -81,6 +84,7 @@ SUPABASE_DB_URL="postgresql://postgres.[ref]:[password]@aws-0-[region].pooler.su
 1. Go to the SQL Editor in your Supabase Dashboard.
 2. Paste and run the contents of `project-docs/schema.sql`.
 3. Paste and run the contents of `project-docs/rls_policies.sql`.
+4. Run `SUPABASE_DB_URL=... python scripts/run_migrations.py --baseline` from the repo root.
 
 ---
 
@@ -105,10 +109,10 @@ If you prefer to run the services natively without Docker:
 
 **Terminal 1 (Backend):**
 ```bash
-cd backend
-python3 -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r backend/requirements.txt
+# Run from the repo root (backend/.env is found automatically)
 uvicorn backend.main:app --reload --port 8000
 ```
 

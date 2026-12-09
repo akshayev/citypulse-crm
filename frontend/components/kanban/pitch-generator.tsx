@@ -16,6 +16,12 @@ import { useModalA11y } from "@/lib/hooks/use-modal-a11y";
  * chunk-by-chunk, replicating the ChatGPT typewriter effect.
  */
 export function PitchGenerator() {
+  // Remount per lead so a previous lead's pitch/error never shows on a new one.
+  const pitchLeadId = useKanbanStore((st) => st.pitchLeadId);
+  return <PitchGeneratorInner key={pitchLeadId ?? "none"} />;
+}
+
+function PitchGeneratorInner() {
   const { pitchModalOpen, pitchLeadId, closePitchModal } = useKanbanStore();
   const [streamedText, setStreamedText] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
@@ -60,12 +66,7 @@ export function PitchGenerator() {
       const response = await fetch("/api/generate-pitch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          shopName: lead.cleaned_shops?.shop_name || "Business",
-          reasoning: lead.reasoning || "No digital presence found.",
-          city: lead.cleaned_shops?.city || "",
-          heatScore: lead.heat_score,
-        }),
+        body: JSON.stringify({ leadId: lead.id }),
       });
 
       if (response.status === 429) {

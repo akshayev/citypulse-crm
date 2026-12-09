@@ -17,3 +17,4 @@ sentry-sdk[fastapi]==2.63.0
 # Test dependencies
 pytest==8.3.5
 pytest-mock==3.14.0
+psycopg2-binary==2.9.10

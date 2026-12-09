@@ -26,12 +26,22 @@ ALTER TABLE pipeline_runs ENABLE ROW LEVEL SECURITY;
 
 -- Any authenticated user may watch job status; only the service role (backend)
 -- writes, and admins get full access.
+DROP POLICY IF EXISTS "authenticated_select_pipeline_runs" ON pipeline_runs;
 CREATE POLICY "authenticated_select_pipeline_runs"
     ON pipeline_runs FOR SELECT TO authenticated USING (TRUE);
 
+DROP POLICY IF EXISTS "admin_full_access_pipeline_runs" ON pipeline_runs;
 CREATE POLICY "admin_full_access_pipeline_runs"
     ON pipeline_runs FOR ALL TO authenticated
     USING (is_admin()) WITH CHECK (is_admin());
 
 -- Realtime so the "Active Jobs" panel updates live.
-ALTER PUBLICATION supabase_realtime ADD TABLE pipeline_runs;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime' AND tablename = 'pipeline_runs'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE pipeline_runs;
+    END IF;
+END $$;

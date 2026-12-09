@@ -4,10 +4,13 @@ Loads environment variables and provides app-wide settings.
 """
 
 import warnings
+from pathlib import Path
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings
 from typing import List
+
+_BACKEND_DIR = Path(__file__).resolve().parent
 
 # Insecure placeholder values that must never be used in production.
 _INSECURE_API_KEYS = {"", "dev-secret-key-123", "changeme"}
@@ -82,7 +85,7 @@ class Settings(BaseSettings):
         return self
 
     class Config:
-        env_file = ".env"
+        env_file = (str(_BACKEND_DIR / ".env"), str(_BACKEND_DIR.parent / ".env"))
         env_file_encoding = "utf-8"
 
 

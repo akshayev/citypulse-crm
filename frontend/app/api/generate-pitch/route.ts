@@ -59,7 +59,31 @@ export async function POST(request: Request) {
       );
     }
 
-    const { shopName, reasoning, city, heatScore } = await request.json();
+    // Only a lead id is accepted from the client; shop details come from the
+    // database under the caller's RLS so arbitrary prompts can't be injected.
+    const { leadId } = await request.json().catch(() => ({}));
+    if (typeof leadId !== "string" || !/^[0-9a-fA-F-]{36}$/.test(leadId)) {
+      return new Response(JSON.stringify({ error: "A valid leadId is required." }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    const { data: lead } = await supabase
+      .from("crm_leads")
+      .select("heat_score, reasoning, cleaned_shops(shop_name, city)")
+      .eq("id", leadId)
+      .single();
+    if (!lead) {
+      return new Response(JSON.stringify({ error: "Lead not found." }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    const shop = Array.isArray(lead.cleaned_shops) ? lead.cleaned_shops[0] : lead.cleaned_shops;
+    const shopName = shop?.shop_name || "Business";
+    const city = shop?.city || "";
+    const reasoning = lead.reasoning || "No digital presence found.";
+    const heatScore = lead.heat_score;
 
     // Check FinOps quota (spec: 03-Security)
     const maxCalls = parseInt(process.env.NEXT_PUBLIC_GEMINI_DAILY_LIMIT || "50", 10);

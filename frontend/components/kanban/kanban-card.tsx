@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import { Flame, Phone, Globe, MapPin, Sparkles, Ban, Check, Tag } from "lucide-react";
@@ -33,41 +34,91 @@ export function KanbanCard({ lead, isDragging = false }: KanbanCardProps) {
   const isSelected = selectedIds.includes(lead.id);
 
   const queryClient = useQueryClient();
+  const [confirmingReject, setConfirmingReject] = useState(false);
+
+  // Normalise exactly like the backend cleaner (_normalize_phone/_extract_domain)
+  // so the DNC registry entries match future scrapes.
+  const normalizePhone = (phone: string | null | undefined) => {
+    if (!phone) return null;
+    let digits = phone.replace(/\D/g, "");
+    if (digits.length === 11 && digits.startsWith("1")) digits = digits.slice(1);
+    else if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
+    return digits.length === 10 ? digits : phone;
+  };
+  const extractDomain = (website: string | null | undefined) => {
+    if (!website) return null;
+    const domain = website
+      .replace(/^https?:\/\//i, "")
+      .replace(/^www\./i, "")
+      .split("/")[0]
+      .toLowerCase()
+      .trim();
+    return domain || null;
+  };
+
   const rejectLead = useMutation({
     mutationFn: async () => {
       const { createClient } = await import("@/lib/supabase/client");
       const supabase = createClient();
-      
-      // Execute concurrently
-      await Promise.all([
-        supabase.from("crm_leads").update({ status: "lost" }).eq("id", lead.id),
-        supabase.from("dnc_registry").insert({
-          phone: shop?.phone || null,
-          website_domain: shop?.website || null,
-          reason: "Manually rejected via Kanban",
-        })
-      ]);
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      // Claim unassigned leads, otherwise RLS blocks the update for sales reps.
+      const updates: { status: string; assigned_to?: string } = { status: "lost" };
+      if (!lead.assigned_to && user) updates.assigned_to = user.id;
+
+      const { data: updated, error } = await supabase
+        .from("crm_leads")
+        .update(updates)
+        .eq("id", lead.id)
+        .select("id");
+      if (error) throw error;
+      if (!updated?.length) throw new Error("You don't have permission to reject this lead.");
+
+      // Separate rows so the cleaner's phone / domain lookups each match;
+      // ignore duplicates (UNIQUE constraints) instead of failing.
+      const entries: { phone?: string; website_domain?: string }[] = [];
+      const phone = normalizePhone(shop?.phone);
+      const domain = extractDomain(shop?.website);
+      if (phone) entries.push({ phone });
+      if (domain) entries.push({ website_domain: domain });
+
+      for (const entry of entries) {
+        const { error: dncError } = await supabase.from("dnc_registry").upsert(
+          {
+            ...entry,
+            reason: "Manually rejected via Kanban",
+            blocked_by: user?.id ?? null,
+          },
+          {
+            onConflict: "phone" in entry ? "phone" : "website_domain",
+            ignoreDuplicates: true,
+          }
+        );
+        if (dncError) throw dncError;
+      }
+      return entries.length;
     },
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: ["leads"] });
-      const previous = queryClient.getQueryData(["leads"]);
-
-      queryClient.setQueryData(["leads"], (old: Lead[] | undefined) =>
-        old?.map((l) =>
-          l.id === lead.id ? { ...l, status: "lost" } : l
-        )
+      // The board's query key is ["leads", limit, sortMode]; match by prefix.
+      const previous = queryClient.getQueriesData<Lead[]>({ queryKey: ["leads"] });
+      queryClient.setQueriesData<Lead[]>({ queryKey: ["leads"] }, (old) =>
+        old?.map((l) => (l.id === lead.id ? { ...l, status: "lost" } : l))
       );
-
       return { previous };
     },
-    onSuccess: () => {
-      toast.success("Lead rejected and added to DNC list.");
+    onSuccess: (blocked) => {
+      toast.success(
+        blocked
+          ? "Lead rejected and added to DNC list."
+          : "Lead rejected (no phone or website to block)."
+      );
     },
-    onError: (_err, _vars, context) => {
-      toast.error("Failed to reject lead.");
-      if (context?.previous) {
-        queryClient.setQueryData(["leads"], context.previous);
-      }
+    onError: (err, _vars, context) => {
+      toast.error(err instanceof Error ? err.message : "Failed to reject lead.");
+      context?.previous.forEach(([key, data]) => queryClient.setQueryData(key, data));
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["leads"] });
@@ -191,13 +242,23 @@ export function KanbanCard({ lead, isDragging = false }: KanbanCardProps) {
         <button
           onClick={(e) => {
             e.stopPropagation();
+            if (!confirmingReject) {
+              setConfirmingReject(true);
+              setTimeout(() => setConfirmingReject(false), 4000);
+              return;
+            }
+            setConfirmingReject(false);
             rejectLead.mutate();
           }}
           disabled={rejectLead.isPending}
           className="px-3 py-1.5 text-xs font-medium rounded-lg bg-danger/10 text-danger hover:bg-danger/20 transition-colors disabled:opacity-50"
-          title="Reject & add to DNC blocklist"
+          title={
+            confirmingReject
+              ? "Click again to confirm"
+              : "Reject & add to DNC blocklist"
+          }
         >
-          <Ban className="w-3 h-3" />
+          {confirmingReject ? "Confirm?" : <Ban className="w-3 h-3" />}
         </button>
       </div>
     </div>

@@ -11,6 +11,7 @@ or via `make seed` (uses the backend container's env).
 """
 
 import os
+import secrets
 import httpx
 
 URL = os.environ["SUPABASE_URL"].rstrip("/")
@@ -21,8 +22,9 @@ H = {
     "Content-Type": "application/json",
 }
 
-DEMO_ADMIN_EMAIL = "demo-admin@citypulse.app"
-DEMO_ADMIN_PASSWORD = "CityPulseDemo#2026"
+DEMO_ADMIN_EMAIL = os.environ.get("DEMO_ADMIN_EMAIL", "demo-admin@citypulse.app")
+# Never hardcode credentials: use DEMO_ADMIN_PASSWORD or a random one-time value.
+DEMO_ADMIN_PASSWORD = os.environ.get("DEMO_ADMIN_PASSWORD") or secrets.token_urlsafe(16)
 
 SHOPS = [
     {
@@ -243,7 +245,9 @@ def _ensure_admin() -> None:
         timeout=30,
     )
     r.raise_for_status()
-    print(f"  created admin {DEMO_ADMIN_EMAIL} / {DEMO_ADMIN_PASSWORD}")
+    print(f"  created admin {DEMO_ADMIN_EMAIL}")
+    if not os.environ.get("DEMO_ADMIN_PASSWORD"):
+        print(f"  one-time password (not stored anywhere): {DEMO_ADMIN_PASSWORD}")
 
 
 def main() -> None:
