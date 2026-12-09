@@ -14,14 +14,15 @@ from pydantic import ValidationError
 from backend.database.supabase_client import get_supabase_client
 from backend.database.dlq import push_to_dlq
 from backend.ai_pipeline.contracts import CleanedShop
-from backend.scraper.normalize import extract_domain, item_types, normalize_phone
+from backend.scraper.normalize import business_domain, item_types, normalize_phone
 
 logger = logging.getLogger(__name__)
 
 
 # Shared with the scraper's pre-filter so both compare the same values.
 _normalize_phone = normalize_phone
-_extract_domain = extract_domain
+# Shared hosts (instagram.com, wa.link…) are never used for DNC matching.
+_extract_domain = business_domain
 
 
 async def _check_dnc(
@@ -156,7 +157,7 @@ async def clean_raw_scrape(
                     "data_cid": (
                         str(item["data_cid"]) if item.get("data_cid") else None
                     ),
-                    "website_domain": extract_domain(website),
+                    "website_domain": business_domain(website),
                     "google_types": item_types(item),
                 }
                 if run_id:

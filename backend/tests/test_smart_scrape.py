@@ -457,3 +457,16 @@ def test_duplicate_bad_action_or_auth():
     c = TestClient(main.app)
     assert c.post(f"{URL}/merge", headers=H).status_code == 422
     assert c.post(f"{URL}/keep").status_code == 401
+
+
+def test_shared_hosts_are_not_business_domains():
+    from backend.scraper.normalize import business_domain
+
+    assert business_domain("https://www.instagram.com/glow_salon") is None
+    assert business_domain("https://wa.link/abc") is None
+    assert business_domain("https://linktr.ee/glow") is None
+    assert business_domain("https://glow.in/") == "glow.in"
+    payload = sc._candidate_payload(
+        {"title": "X", "website": "https://instagram.com/x"}, "p1"
+    )
+    assert payload["domain"] is None

@@ -11,6 +11,52 @@ import { useKanbanStore } from "@/store/kanban-store";
 import type { Lead } from "./kanban-board";
 import { ShopAvatar } from "@/components/leads/shop-avatar";
 
+/** Mirrors backend/scraper/normalize.py GENERIC_HOSTS. */
+const GENERIC_HOSTS = new Set([
+  "instagram.com",
+  "facebook.com",
+  "m.facebook.com",
+  "fb.com",
+  "fb.me",
+  "wa.me",
+  "wa.link",
+  "api.whatsapp.com",
+  "whatsapp.com",
+  "chat.whatsapp.com",
+  "linktr.ee",
+  "bit.ly",
+  "tinyurl.com",
+  "beacons.ai",
+  "taplink.cc",
+  "linkin.bio",
+  "about.me",
+  "sites.google.com",
+  "google.com",
+  "g.page",
+  "goo.gl",
+  "maps.app.goo.gl",
+  "maps.google.com",
+  "business.google.com",
+  "youtube.com",
+  "youtu.be",
+  "twitter.com",
+  "x.com",
+  "linkedin.com",
+  "justdial.com",
+  "sulekha.com",
+  "zomato.com",
+  "swiggy.com",
+  "practo.com",
+  "booksy.com",
+  "fresha.com",
+  "urbancompany.com",
+  "indiamart.com",
+  "tripadvisor.com",
+  "tripadvisor.in",
+  "magicpin.in",
+  "nearbuy.com",
+]);
+
 interface KanbanCardProps {
   lead: Lead;
   isDragging?: boolean;
@@ -54,7 +100,9 @@ export function KanbanCard({ lead, isDragging = false }: KanbanCardProps) {
       .split("/")[0]
       .toLowerCase()
       .trim();
-    return domain || null;
+    // Shared hosts (Instagram, WhatsApp links…) must never go on the DNC list:
+    // that would block every business using them. place_id covers this lead.
+    return domain && !GENERIC_HOSTS.has(domain) ? domain : null;
   };
 
   const rejectLead = useMutation({

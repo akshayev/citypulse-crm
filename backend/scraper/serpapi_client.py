@@ -35,7 +35,7 @@ from backend.database.scrape_state import (
 from backend.retry import transient_retry
 from backend.scraper.areas import get_city_areas
 from backend.scraper.normalize import (
-    extract_domain,
+    business_domain,
     item_place_id,
     normalize_city,
     normalize_phone,
@@ -79,7 +79,7 @@ def _candidate_payload(item: dict, pid: str) -> dict:
         "data_cid": str(item["data_cid"]) if item.get("data_cid") else None,
         "name": item.get("title") or "",
         "phone_norm": normalize_phone(item.get("phone")),
-        "domain": extract_domain(item.get("website")),
+        "domain": business_domain(item.get("website")),
         "lat": gps.get("latitude"),
         "lng": gps.get("longitude"),
     }

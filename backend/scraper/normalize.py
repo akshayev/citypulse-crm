@@ -34,6 +34,66 @@ def extract_domain(website: str | None) -> str | None:
     return domain.lower().strip() or None
 
 
+# Shared hosts many small businesses list as their "website". They say nothing
+# about which business it is, so they must never be used to match duplicates
+# or to block a business on the DNC list (blocking instagram.com would block
+# every salon that uses Instagram).
+GENERIC_HOSTS = frozenset(
+    {
+        "instagram.com",
+        "facebook.com",
+        "m.facebook.com",
+        "fb.com",
+        "fb.me",
+        "wa.me",
+        "wa.link",
+        "api.whatsapp.com",
+        "whatsapp.com",
+        "chat.whatsapp.com",
+        "linktr.ee",
+        "bit.ly",
+        "tinyurl.com",
+        "beacons.ai",
+        "taplink.cc",
+        "linkin.bio",
+        "about.me",
+        "sites.google.com",
+        "google.com",
+        "g.page",
+        "goo.gl",
+        "maps.app.goo.gl",
+        "maps.google.com",
+        "business.google.com",
+        "youtube.com",
+        "youtu.be",
+        "twitter.com",
+        "x.com",
+        "linkedin.com",
+        "justdial.com",
+        "sulekha.com",
+        "zomato.com",
+        "swiggy.com",
+        "practo.com",
+        "booksy.com",
+        "fresha.com",
+        "urbancompany.com",
+        "indiamart.com",
+        "tripadvisor.com",
+        "tripadvisor.in",
+        "magicpin.in",
+        "nearbuy.com",
+    }
+)
+
+
+def business_domain(website: str | None) -> str | None:
+    """The website's domain if it identifies this business; None for shared hosts."""
+    domain = extract_domain(website)
+    if not domain or domain in GENERIC_HOSTS:
+        return None
+    return domain
+
+
 def normalize_city(city: str) -> str:
     """Key used for cursors and area lists ('  Bengaluru ' → 'bengaluru')."""
     return re.sub(r"\s+", " ", city).strip().lower()
