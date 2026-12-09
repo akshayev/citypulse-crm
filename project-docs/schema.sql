@@ -270,6 +270,33 @@ ALTER FUNCTION increment_gemini_calls(integer) SET search_path = public;
 ALTER FUNCTION increment_scraper_runs(integer) SET search_path = public;
 
 -- ==============================================================================
+-- Gemini quota check + refund (mirrors migration 20261209020000_gemini_quota_check_and_refund)
+-- ==============================================================================
+CREATE OR REPLACE FUNCTION gemini_quota_available(max_calls integer)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT COALESCE((SELECT gemini_calls FROM daily_api_usage WHERE date = CURRENT_DATE), 0) < max_calls;
+$$;
+
+CREATE OR REPLACE FUNCTION refund_gemini_call()
+RETURNS void
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    UPDATE daily_api_usage SET gemini_calls = GREATEST(gemini_calls - 1, 0) WHERE date = CURRENT_DATE;
+$$;
+
+REVOKE ALL ON FUNCTION gemini_quota_available(integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION gemini_quota_available(integer) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION refund_gemini_call() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION refund_gemini_call() TO service_role;
+
+-- ==============================================================================
 -- Data API role grants (mirrors migration 20261209010000_grant_data_api_roles)
 -- ==============================================================================
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;

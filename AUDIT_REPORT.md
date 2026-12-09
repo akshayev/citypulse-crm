@@ -32,6 +32,12 @@ Login/logout redirects; anonymous `/dashboard` → `/login`; anonymous API route
 | B9 | Migrations failed after `schema.sql` | made idempotent; docs say `--baseline` for new installs | schema + RLS + all 9 migrations applied with no errors |
 | B10/B11 | `.env` path, missing `psycopg2` | path resolved from file; dependency added | — |
 | Deps | Next.js critical CVE etc. | Next 16.5.1 + `npm audit fix` | audit 0 |
+| B5 | Generated pitches were never saved | saved to `crm_leads.pitch_script` after generation (best effort; RLS decides who may) | tsc/eslint |
+| B6 | Details modal read non-existent `business_status`/`raw_json`; `shop?.rating !== null` could crash | uses `is_active`, null-safe rating, dead raw-JSON block removed | tsc/eslint |
+| B12 | Usage meter/fallback used server-local date, RPCs use DB (UTC) date | `_today_utc()` everywhere | unit test (IST edge) |
+| B13 | Gemini quota consumed even when Gemini failed | backend refunds via service-role-only `refund_gemini_call()`; pitch route checks budget read-only (`gemini_quota_available`) and counts a call only after Gemini answers (migration `20261209020000`) | unit tests; grants queried on the live DB (`anon` none, `authenticated` check+count only, refund service-role only) |
+| B14 | Zero search results reported as "scrape failed" | clear "No businesses found for X in Y" message | code |
+| B17 | Phone shown in US format | Indian format (`98765 43210`, `+91 98765 43210`) | code |
 
 ## Still open (ranked)
 
@@ -43,7 +49,7 @@ Login/logout redirects; anonymous `/dashboard` → `/login`; anonymous API route
 5. Signed-in users can still burn the shared Gemini quota by calling `increment_gemini_calls` directly (residual from S2). Fix: move the quota call to a service-role server path.
 
 **Correctness / quality (not fixed)**
-- B3 DLQ retry stops after one stage; B5 pitches never saved; B6 details-modal null-safety; B7/B8 search and analytics only cover loaded/capped rows; B12 UTC vs local date; B13 quota is consumed even when the LLM fails (observed: 2 quota units used by failed pitches); B14–B18.
+- Still open: B3 DLQ retry stops after one stage; B7/B8 search and analytics only cover loaded/capped rows; B15 re-scrape toast says "0 new leads" and Silver overwrites `city`/`niche`; B16 `created_by`/`blocked_by` not filled; B18 Selenium can't start in the Docker image (slow failures).
 - New note: a user created through the Auth admin API had no `app_metadata.role` (the default-role trigger did not populate it). `is_admin()` only checks for `admin`, so no escalation, but the "sales_rep" default isn't being applied.
 - S3/S4 (reps can read all phones, insert DNC rows, edit scores) are RLS design decisions left as is.
 - Edge-runtime deprecation warning on `/api/generate-pitch`; no frontend tests; CI still uses unpinned `black`.

@@ -23,8 +23,12 @@ export function getHeatScoreClass(score: number): string {
 export function formatPhone(phone: string | null): string {
   if (!phone) return "N/A";
   const digits = phone.replace(/\D/g, "");
+  // India (target market): 10-digit mobile → "98765 43210"; with country code → "+91 98765 43210".
   if (digits.length === 10) {
-    return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+    return `${digits.slice(0, 5)} ${digits.slice(5)}`;
+  }
+  if (digits.length === 12 && digits.startsWith("91")) {
+    return `+91 ${digits.slice(2, 7)} ${digits.slice(7)}`;
   }
   return phone;
 }

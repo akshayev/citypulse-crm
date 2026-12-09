@@ -17,7 +17,10 @@ from google import genai
 from google.genai import types
 from backend.config import settings
 from backend.database.supabase_client import get_supabase_client
-from backend.database.finops import check_and_increment_gemini_quota
+from backend.database.finops import (
+    check_and_increment_gemini_quota,
+    refund_gemini_quota,
+)
 from backend.database.dlq import push_to_dlq
 from backend.ai_pipeline.contracts import ScoredLead
 from backend.retry import transient_retry
@@ -189,6 +192,7 @@ async def _llm_heat_score(context: str) -> tuple[dict, dict]:
             logger.warning(
                 f"Gemini scoring failed ({e}); attempting Groq free-tier fallback."
             )
+            await refund_gemini_quota()  # the call failed: don't spend a unit
 
     if settings.groq_api_key:
         logger.info(

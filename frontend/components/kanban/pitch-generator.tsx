@@ -100,6 +100,15 @@ function PitchGeneratorInner() {
         setStreamedText((prev) => prev + chunk);
       }
       if (!received.trim()) throw new Error("The AI returned an empty pitch. Please retry.");
+
+      // Keep the pitch so it isn't lost when the modal closes. Best effort: RLS only
+      // lets admins / the assigned rep update a lead, and a failure here must not
+      // turn a successful generation into an error.
+      const { error: saveError } = await createClient()
+        .from("crm_leads")
+        .update({ pitch_script: received.trim() })
+        .eq("id", lead.id);
+      if (saveError) console.warn("Could not save pitch:", saveError.message);
     } catch (err) {
       // Drop any partial text so the error (and a clear retry) is shown
       // instead of a half-written pitch that looks complete.

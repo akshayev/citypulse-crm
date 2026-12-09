@@ -175,7 +175,7 @@ export function LeadDetailsModal() {
                   Reputation & Details
                 </h3>
 
-                {(shop?.rating !== null) && (
+                {shop?.rating != null && (
                   <div className="flex items-start gap-3">
                     <Star className="w-4 h-4 text-warning mt-0.5" />
                     <div>
@@ -188,29 +188,19 @@ export function LeadDetailsModal() {
                   </div>
                 )}
 
-                {shop?.business_status && (
+                {shop && (
                   <div className="flex items-start gap-3">
                     <Clock className="w-4 h-4 text-text-muted mt-0.5" />
                     <div>
                       <p className="text-xs text-text-muted mb-0.5">Business Status</p>
-                      <p className="text-sm font-medium text-text-primary">{shop.business_status}</p>
+                      <p className="text-sm font-medium text-text-primary">
+                        {shop.is_active ? "Operating" : "Closed / inactive"}
+                      </p>
                     </div>
                   </div>
                 )}
               </div>
             </div>
-            
-            {/* Raw Extracted Data (optional) */}
-            {shop?.raw_json && (
-              <div>
-                <h3 className="text-sm font-semibold text-text-primary mb-2">
-                  Raw Extracted Data
-                </h3>
-                <pre className="text-xs p-4 bg-background rounded-lg border border-glass-border overflow-x-auto text-text-secondary whitespace-pre-wrap">
-                  {JSON.stringify(shop.raw_json, null, 2)}
-                </pre>
-              </div>
-            )}
           </div>
         )}
       </div>

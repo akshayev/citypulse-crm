@@ -7,7 +7,7 @@ Hard blocks at quota with HTTP 429.
 """
 
 import asyncio
-from datetime import date
+from datetime import datetime, timezone
 import logging
 from typing import Any
 from fastapi import HTTPException
@@ -15,6 +15,15 @@ from backend.database.supabase_client import get_supabase_client
 from backend.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def _today_utc() -> str:
+    """Today's date in UTC — the same day the DB's CURRENT_DATE uses on Supabase (UTC).
+
+    Using the server's local date made the usage meter and the non-atomic fallback read
+    a different day than the RPCs write (e.g. IST between 00:00 and 05:30).
+    """
+    return datetime.now(timezone.utc).date().isoformat()
 
 
 def _rpc_allowed(result_data: Any) -> bool:
@@ -72,9 +81,20 @@ async def check_and_increment_gemini_quota() -> bool:
         return await _fallback_check_gemini()
 
 
+async def refund_gemini_quota() -> None:
+    """Give back one Gemini call reserved by check_and_increment_gemini_quota().
+
+    Best effort: used when the Gemini call failed (so the unit was never really spent).
+    """
+    try:
+        await asyncio.to_thread(get_supabase_client().rpc("refund_gemini_call").execute)
+    except Exception as e:  # noqa: BLE001 — never let a refund break scoring
+        logger.warning(f"Could not refund Gemini quota unit: {e}")
+
+
 async def _fallback_check_gemini():
     db = get_supabase_client()
-    today = date.today().isoformat()
+    today = _today_utc()
     result = await asyncio.to_thread(
         db.table("daily_api_usage").select("*").eq("date", today).execute
     )
@@ -134,7 +154,7 @@ async def check_and_increment_scraper_quota() -> bool:
 
 async def _fallback_check_scraper():
     db = get_supabase_client()
-    today = date.today().isoformat()
+    today = _today_utc()
     result = await asyncio.to_thread(
         db.table("daily_api_usage").select("*").eq("date", today).execute
     )
@@ -183,7 +203,7 @@ async def increment_scraper_runs() -> int:
 async def get_daily_usage() -> dict:
     """Get the full daily usage stats for the admin dashboard."""
     db = get_supabase_client()
-    today = date.today().isoformat()
+    today = _today_utc()
 
     result = await asyncio.to_thread(
         db.table("daily_api_usage").select("*").eq("date", today).execute

@@ -85,15 +85,19 @@ export async function POST(request: Request) {
     const reasoning = lead.reasoning || "No digital presence found.";
     const heatScore = lead.heat_score;
 
-    // Check FinOps quota (spec: 03-Security)
-    const maxCalls = parseInt(process.env.NEXT_PUBLIC_GEMINI_DAILY_LIMIT || "50", 10);
-    
-    const { data: isAllowed, error: rpcError } = await supabase.rpc(
-      "increment_gemini_calls",
+    // FinOps cap (spec: 03-Security). Read-only check up front; a unit is only counted
+    // once Gemini actually answers, so failed calls and Groq fallbacks don't eat quota.
+    const maxCalls = parseInt(
+      process.env.MAX_GEMINI_CALLS_PER_DAY || process.env.NEXT_PUBLIC_GEMINI_DAILY_LIMIT || "50",
+      10
+    );
+
+    const { data: hasBudget, error: rpcError } = await supabase.rpc(
+      "gemini_quota_available",
       { max_calls: maxCalls }
     );
 
-    if (rpcError || !isAllowed) {
+    if (rpcError || !hasBudget) {
       return new Response(
         JSON.stringify({ error: "Daily AI generation limit reached. Please try again tomorrow." }),
         { status: 429, headers: { "Content-Type": "application/json" } }
@@ -146,6 +150,11 @@ Context: ${reasoning}`;
 
         try {
           await run(google(geminiModel));
+          // Gemini answered: count it against the daily cap (best effort).
+          const { error: countError } = await supabase.rpc("increment_gemini_calls", {
+            max_calls: maxCalls,
+          });
+          if (countError) console.warn("Could not record Gemini usage:", countError.message);
         } catch (err) {
           console.error("Gemini pitch failed:", err);
           // Only safe to switch providers if nothing was streamed yet.

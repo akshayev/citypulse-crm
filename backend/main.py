@@ -434,10 +434,17 @@ async def _run_full_pipeline(city: str, niche: str, run_id: str | None = None):
 
         if scrape_result.get("status") != "success":
             logger.error(f"Pipeline aborted at Bronze: {scrape_result}")
+            if scrape_result.get("status") == "no_results":
+                reason = (
+                    f"No businesses found for '{niche}' in '{city}'. "
+                    "Try a nearby city or a different niche."
+                )
+            else:
+                reason = str(scrape_result.get("error", "scrape failed"))
             await update_run(
                 run_id,
                 status="failed",
-                error=str(scrape_result.get("error", "scrape failed"))[:500],
+                error=reason[:500],
                 finished_at=_now(),
             )
             return
