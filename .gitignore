@@ -41,3 +41,4 @@ npm-debug.log*
 
 # Additional ignores can be added below
 venv/
+supabase/.temp/
