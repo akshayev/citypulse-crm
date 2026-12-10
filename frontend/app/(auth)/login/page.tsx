@@ -140,7 +140,7 @@ export default function LoginPage() {
             <Input
               id="login-email"
               type="email"
-              autoComplete="email"
+              autoComplete="username"
               
               placeholder="you@company.com"
               {...register("email")}

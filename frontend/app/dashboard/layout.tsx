@@ -7,13 +7,13 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useKanbanStore } from "@/store/kanban-store";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { MobileNav } from "@/components/shell/mobile-nav";
+import { OfflineBanner } from "@/components/shell/offline-banner";
 import { Topbar } from "@/components/shell/topbar";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { ScrapeForm } from "@/components/forms/scrape-form";
 import { ScrapeProgressOverlay } from "@/components/jobs/scrape-progress-overlay";
 import { RunsWatcher } from "@/components/jobs/runs-watcher";
 import { LeadsSync } from "@/components/leads/leads-sync";
-import { Spinner } from "@/components/ui/spinner";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { useSignOut } from "@/components/shell/use-sign-out";
 
@@ -96,7 +96,8 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       <AppSidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar onOpenPalette={() => setPaletteOpen(true)} />
-        <main className="flex-1 overflow-auto p-4 pb-24 md:p-6 md:pb-6">
+        <OfflineBanner />
+        <main className="flex-1 overflow-auto overscroll-contain p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:p-6 md:pb-6">
           <LeadsSync />
           {children}
         </main>
@@ -112,14 +113,32 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Shown while the app starts: the shell's outline, never a blank screen. */
+function ShellSkeleton() {
+  return (
+    <div className="flex h-dvh overflow-hidden bg-background" aria-busy="true" aria-label="Loading CityPulse">
+      <div className="hidden w-60 shrink-0 border-r border-sidebar-border bg-sidebar md:block" />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="pt-safe box-content flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card px-4">
+          <div className="size-7 rounded-md bg-primary md:hidden" />
+          <div className="h-4 w-24 animate-pulse rounded bg-muted" />
+        </div>
+        <div className="space-y-3 p-4 md:p-6">
+          <div className="h-6 w-48 animate-pulse rounded bg-muted" />
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-16 animate-pulse rounded-xl border bg-card" />
+          ))}
+        </div>
+      </div>
+      <div className="pb-safe fixed inset-x-0 bottom-0 h-14 box-content border-t border-border bg-card md:hidden" />
+    </div>
+  );
+}
+
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <Suspense
-      fallback={
-        <div className="flex h-screen items-center justify-center">
-          <Spinner className="size-8" />
-        </div>
-      }
+      fallback={<ShellSkeleton />}
     >
       <DashboardShell>{children}</DashboardShell>
     </Suspense>

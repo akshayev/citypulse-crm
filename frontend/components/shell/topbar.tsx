@@ -17,7 +17,7 @@ export function Topbar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const openScrapeModal = useKanbanStore((s) => s.openScrapeModal);
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card px-4">
+    <header className="pt-safe px-safe box-content flex h-14 shrink-0 select-none items-center gap-3 border-b border-border bg-card">
       <div className="flex size-7 items-center justify-center rounded-md bg-primary md:hidden">
         <Zap className="size-4 text-primary-foreground" />
       </div>

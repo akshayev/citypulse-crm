@@ -54,7 +54,7 @@ export function AppSidebar() {
     <aside
       aria-label="Main navigation"
       className={cn(
-        "hidden shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-200 md:flex",
+        "hidden shrink-0 select-none flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-200 md:flex",
         collapsed ? "w-16" : "w-60"
       )}
     >

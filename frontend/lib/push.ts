@@ -36,8 +36,19 @@ async function currentSubscription() {
   return (await registration?.pushManager.getSubscription()) ?? null;
 }
 
+/**
+ * Registers the app's service worker. Done on every visit (it makes the app
+ * installable and gives the offline screen), and again before subscribing.
+ * In development the worker skips its static-file cache, so edits show at once.
+ */
+export async function registerServiceWorker() {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
+  const url = process.env.NODE_ENV === "production" ? "/sw.js" : "/sw.js?dev=1";
+  return navigator.serviceWorker.register(url, { scope: "/", updateViaCache: "none" });
+}
+
 async function subscribe() {
-  await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
+  await registerServiceWorker();
   const registration = await navigator.serviceWorker.ready;
   return (
     (await registration.pushManager.getSubscription()) ??

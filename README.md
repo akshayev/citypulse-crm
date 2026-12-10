@@ -54,6 +54,7 @@ CityPulse CRM is a **data-engineering portfolio project** that demonstrates a co
 - ☀️ **Today** — Overdue and due follow-ups, new hot leads and leads with no next step, with a one-at-a-time **Start** mode and snooze
 - 👥 **Team** — Invite teammates by email (or a link to share on WhatsApp), set the cities each rep covers, change roles and deactivate people; every lead shows its owner
 - 🔀 **Lead assignment** — New leads go round robin to reps covering the shop's city, up to a daily limit per rep; the rest wait in a pool for anyone to **Claim**; admins assign and bulk-assign
+- 📱 **Installable app** — Install from Chrome (Android, desktop) or Safari's Share → Add to Home Screen (iPhone): opens full screen with no browser bar, fits around the notch, starts fast, and shows an offline screen with no signal
 - 🔔 **Reminders** — A notification when a follow-up is due, even with the app closed, plus a morning summary (web push; on iPhone add the app to the Home Screen first)
 - 🔎 **Lead list** — Server-side search, filters (stage, heat, city, niche, tags, follow-up due, owner), counts and paging over every lead
 - 📋 **Real-time Kanban Board** — Seven stages, drag-and-drop with optimistic UI updates via Supabase Realtime

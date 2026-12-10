@@ -143,7 +143,31 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
   user_id = '…';`. No rows: the device isn't subscribed. Send a test from
   Settings. A lead reminds only its owner (`assigned_to`).
 
-## 8. Team and assignment (Phase 5)
+## 8. Installed app (phones and desktop)
+
+- **Installing.** Android: open the site in Chrome → ⋮ → **Install app** (or the
+  in-app **Install app** button: Today card, the More sheet, Account). iPhone:
+  Safari → Share → **Add to Home Screen**. The installed app opens with no
+  browser bar.
+- **"It opens with a Chrome bar."** That icon is an old *shortcut* (made before
+  the app was installable, or with "Create shortcut"). Remove it from the Home
+  Screen and install again as above.
+- **iPhone login.** A Home Screen app keeps its own login, separate from Safari:
+  people sign in once inside the app, then stay signed in (session cookie lasts
+  400 days, refreshed automatically). Android shares Chrome's login.
+- **Service worker** (`frontend/public/sw.js`, registered on every visit):
+  pages always come from the network (a deploy is never hidden); build files
+  under `/_next/static`, icons and splash images are cached after first use
+  (cache `citypulse-static-v1`, capped at 400 files); with no connection pages
+  show `public/offline.html`. API calls, Supabase and the backend are never
+  cached. Changing caching rules: bump the cache names in `sw.js`.
+- **Status bar / notch.** `viewport-fit=cover` plus `env(safe-area-inset-*)`
+  padding (`.pt-safe`, `.pb-safe`, `.px-safe` in `globals.css`); theme colour is
+  the top bar colour in light and dark. iPhone launch screens are
+  `public/splash/*.png` (regenerate for new iPhone sizes and add them to
+  `splashScreens()` in `app/layout.tsx`).
+
+## 9. Team and assignment (Phase 5)
 
 - **Inviting.** Team → Invite teammate. Supabase emails a one-time link
   (`/auth/confirm` → `/welcome`, where they choose a password). If the email
@@ -181,7 +205,7 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
   `update profiles set role = 'admin', active = true where email = '…';`
   and `update auth.users set banned_until = null where email = '…';`.
 
-## 9. Common incidents
+## 10. Common incidents
 
 | Symptom | First checks | Likely fix |
 |---------|--------------|-----------|

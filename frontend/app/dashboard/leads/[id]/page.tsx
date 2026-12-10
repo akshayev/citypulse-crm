@@ -274,7 +274,7 @@ function LeadView({ lead }: { lead: Lead }) {
       </div>
 
       {/* Phones: actions stay within thumb reach, above the bottom nav. */}
-      <div className="fixed inset-x-0 bottom-14 z-30 border-t bg-card/95 p-2 backdrop-blur md:hidden">
+      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t bg-card/95 p-2 backdrop-blur md:hidden">
         <Actions lead={lead} onLog={setLogging} />
       </div>
 

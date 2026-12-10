@@ -12,6 +12,7 @@ import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { TODAY_BUCKETS, useTodayQueue, type TodayItem, type TodayScope } from "@/lib/leads/data";
 import { cn } from "@/lib/utils";
 import { useKanbanStore } from "@/store/kanban-store";
+import { InstallPrompt, useInstallPromptVisible } from "@/components/shell/install-app";
 import { PushPrompt } from "./push-prompt";
 import { TodayRow } from "./today-row";
 import { TodaySession } from "./today-session";
@@ -60,6 +61,7 @@ export function TodayView() {
     return () => window.removeEventListener("keydown", onKey);
   }, [items, session]);
 
+  const installPrompt = useInstallPromptVisible();
   const sections = TODAY_BUCKETS.map((b) => ({
     ...b,
     leads: (items ?? []).filter((i) => i.bucket === b.id).map((i) => i.lead),
@@ -104,7 +106,7 @@ export function TodayView() {
         </div>
       </div>
 
-      <PushPrompt />
+      {installPrompt.visible ? <InstallPrompt onDismiss={installPrompt.dismiss} /> : <PushPrompt />}
 
       {isLoading ? (
         <div className="space-y-3" aria-label="Loading today's leads">

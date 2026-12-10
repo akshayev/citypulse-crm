@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141417" media="(prefers-color-scheme: dark)">
+<title>You're offline · CityPulse</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f8f8f9; --card:#ffffff; --fg:#18181b; --muted:#52525b; --border:#e4e4e7; --primary:#0f766e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#09090b; --card:#141417; --fg:#fafafa; --muted:#a1a1aa; --border:#27272a; --primary:#14b8a6; } }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display:flex; align-items:center; justify-content:center; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+         background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
+  main { width: 100%; max-width: 360px; text-align: center; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 32px 24px; }
+  .logo { width: 48px; height: 48px; border-radius: 12px; background: #0f766e; display:inline-flex; align-items:center; justify-content:center; }
+  h1 { font-size: 20px; margin: 16px 0 8px; }
+  p { margin: 0 0 24px; color: var(--muted); }
+  button { appearance:none; border:0; border-radius: 8px; background: #0f766e; color:#fff; font: inherit; font-weight: 600; padding: 12px 20px; width: 100%; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <span class="logo" aria-hidden="true">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg>
+  </span>
+  <h1>You're offline</h1>
+  <p>CityPulse needs a connection to load your leads. It will work again as soon as you have signal.</p>
+  <button type="button" onclick="location.reload()">Try again</button>
+</main>
+<script>
+  // Reload as soon as the connection is back (the event, plus a quiet check in case it doesn't fire).
+  window.addEventListener("online", function () { location.reload(); });
+  setInterval(function () {
+    fetch("/manifest.webmanifest", { cache: "no-store" }).then(function (r) { if (r.ok) location.reload(); }, function () {});
+  }, 5000);
+</script>
+</body>
+</html>

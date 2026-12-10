@@ -9,9 +9,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSignOut } from "@/components/shell/use-sign-out";
+import { useInstallAction } from "@/components/shell/install-app";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
-import { User, Lock, LogOut } from "lucide-react";
+import { User, Lock, LogOut, Download } from "lucide-react";
 
 /**
  * Account / profile page (C3). Lets a signed-in user update their display name
@@ -20,6 +21,7 @@ import { User, Lock, LogOut } from "lucide-react";
  */
 export default function AccountPage() {
   const signOut = useSignOut();
+  const installAction = useInstallAction();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
@@ -171,6 +173,22 @@ export default function AccountPage() {
           Update password
         </Button>
       </form>
+
+      {/* Install as an app */}
+      {installAction.available && (
+        <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6 flex items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-foreground">Install the app</p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Open CityPulse from your Home Screen, full screen, with reminders.
+            </p>
+          </div>
+          <Button variant="outline" onClick={() => void installAction.run()}>
+            <Download className="w-4 h-4" /> Install
+          </Button>
+          {installAction.help}
+        </div>
+      )}
 
       {/* Sign out */}
       <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6 flex items-center justify-between">

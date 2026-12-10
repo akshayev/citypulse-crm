@@ -72,7 +72,7 @@ export function TodaySession({ items, onClose }: { items: TodayItem[]; onClose: 
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         data-testid="today-session"
-        className="flex h-dvh max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-auto sm:max-h-[90dvh] sm:max-w-lg sm:rounded-lg"
+        className="flex h-dvh max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:h-auto sm:max-h-[90dvh] sm:max-w-lg sm:rounded-lg"
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           panel.current?.focus();

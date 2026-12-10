@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Ellipsis, LogOut } from "lucide-react";
+import { Download, Ellipsis, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useRole } from "@/lib/hooks/use-role";
@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { isNavActive } from "./nav-items";
 import { NAV_ITEMS } from "./nav-items";
 import { ThemeSegmented } from "./theme-toggle";
+import { useInstallAction } from "./install-app";
 import { useSignOut } from "./use-sign-out";
 
 /** Phone bottom navigation: three primary pages + a "More" sheet. */
@@ -19,6 +20,7 @@ export function MobileNav() {
   const { isAdmin } = useRole();
   const signOut = useSignOut();
   const [moreOpen, setMoreOpen] = useState(false);
+  const installAction = useInstallAction();
 
   const primary = NAV_ITEMS.filter((n) => n.group === "work" || (n.adminOnly && isAdmin));
   const more = NAV_ITEMS.filter((n) => !primary.includes(n));
@@ -31,7 +33,7 @@ export function MobileNav() {
     <>
       <nav
         aria-label="Main navigation"
-        className="pb-safe fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-card md:hidden"
+        className="pb-safe fixed inset-x-0 bottom-0 z-30 flex select-none border-t border-border bg-card md:hidden"
       >
         {primary.map((n) => {
           const active = isNavActive(pathname, n.href);
@@ -58,7 +60,7 @@ export function MobileNav() {
       </nav>
 
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-        <SheetContent side="bottom" className="rounded-t-2xl pb-8">
+        <SheetContent side="bottom" className="rounded-t-2xl pb-[calc(2rem+env(safe-area-inset-bottom))]">
           <SheetHeader>
             <SheetTitle>More</SheetTitle>
             <SheetDescription className="sr-only">Other pages, theme and sign out</SheetDescription>
@@ -77,6 +79,18 @@ export function MobileNav() {
                 </Link>
               ))}
             </div>
+            {installAction.available && (
+              <Button
+                variant="outline"
+                className="w-full justify-start"
+                onClick={() => {
+                  setMoreOpen(false);
+                  void installAction.run();
+                }}
+              >
+                <Download className="size-4" /> Install app
+              </Button>
+            )}
             <ThemeSegmented />
             <Button variant="outline" className="w-full justify-start text-destructive" onClick={() => void signOut()}>
               <LogOut className="size-4" /> Sign out
@@ -84,6 +98,7 @@ export function MobileNav() {
           </div>
         </SheetContent>
       </Sheet>
+      {installAction.help}
     </>
   );
 }
