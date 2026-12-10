@@ -37,3 +37,9 @@ export function setLeadStage(
 ) {
   return updateLead(lead, { status, ...extras });
 }
+
+/** Move the next follow-up (no contact made). Recorded in the lead's history. */
+export async function snoozeLead(leadId: string, until: Date) {
+  const { error } = await createClient().rpc("snooze_lead", { p_lead: leadId, p_until: until.toISOString() });
+  if (error) throw new Error(error.message);
+}

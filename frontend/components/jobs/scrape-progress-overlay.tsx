@@ -193,7 +193,7 @@ export function ScrapeProgressOverlay() {
                   st.resetFilters();
                   st.setSortMode("newest");
                   close();
-                  router.push("/dashboard");
+                  router.push("/dashboard/leads");
                 }}
               >
                 View leads

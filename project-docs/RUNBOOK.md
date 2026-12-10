@@ -124,7 +124,26 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
 - **Add a stage:** `ALTER TYPE lead_status ADD VALUE` in its own migration,
   then `lib/leads/stages.ts` and the `--stage-*` colour in `app/globals.css`.
 
-## 7. Common incidents
+## 7. Today queue and reminders (Phase 4)
+
+- **Buckets** come from `today_queue(jsonb)` (`"today"` is India time): overdue,
+  due today, new hot leads (heat ≥ 70, mine or unassigned, top 10) and leads in
+  an open stage with no follow-up. Admins can pass `{"scope":"team"}`.
+- **Sender.** `backend/notifications/push.py` runs in the backend every
+  `REMINDER_INTERVAL_SECONDS` (60). It sends follow-ups that came due in the
+  last 12 hours, once each, and one summary per user between 09:00 and 13:00.
+- **Render sleeps** when idle; `keepwarm.yml` pings it every 10 minutes. If
+  GitHub delays that job, reminders can be a few minutes late.
+- **Keys.** `VAPID_PUBLIC_KEY` + `VAPID_PRIVATE_KEY` on Render and
+  `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (the same public key) on Vercel. Without them
+  reminders are off. Rotating the pair (`npx web-push generate-vapid-keys`)
+  invalidates every device: each one must turn reminders on again.
+- **A user gets nothing:** check Settings → Reminders on that device, then
+  `select created_at, last_success_at, failures from push_subscriptions where
+  user_id = '…';`. No rows: the device isn't subscribed. Send a test from
+  Settings. A lead reminds only its owner (`assigned_to`).
+
+## 8. Common incidents
 
 | Symptom | First checks | Likely fix |
 |---------|--------------|-----------|

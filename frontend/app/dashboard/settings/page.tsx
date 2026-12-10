@@ -17,6 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { PushSettings } from "@/components/settings/push-settings";
 import { ThemeSegmented } from "@/components/shell/theme-toggle";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
@@ -81,6 +82,8 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto max-w-4xl animate-fade-in space-y-6">
       <p className="text-sm text-muted-foreground">Manage your account and CRM preferences.</p>
+
+      <PushSettings />
 
       <Card className="gap-3 p-5">
         <div className="flex items-center gap-2">

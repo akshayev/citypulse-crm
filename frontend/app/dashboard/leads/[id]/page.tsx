@@ -54,7 +54,7 @@ function InfoRow({ icon: Icon, label, children }: { icon: typeof Phone; label: s
 
 function BackLink() {
   return (
-    <Link href="/dashboard" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+    <Link href="/dashboard/leads" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
       <ArrowLeft className="size-4" /> Leads
     </Link>
   );

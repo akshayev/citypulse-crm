@@ -6,9 +6,10 @@ import { Button } from "@/components/ui/button";
 import { useRole } from "@/lib/hooks/use-role";
 import { useKanbanStore } from "@/store/kanban-store";
 import { pageTitleFor } from "./nav-items";
+import { RemindersBell } from "./reminders-bell";
 import { ThemeToggle } from "./theme-toggle";
 
-const SCRAPE_PAGES = ["/dashboard", "/dashboard/board", "/dashboard/scrapes"];
+const SCRAPE_PAGES = ["/dashboard", "/dashboard/leads", "/dashboard/board", "/dashboard/scrapes"];
 
 export function Topbar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const pathname = usePathname();
@@ -38,6 +39,7 @@ export function Topbar({ onOpenPalette }: { onOpenPalette: () => void }) {
         <Button variant="ghost" size="icon" className="md:hidden" onClick={onOpenPalette} aria-label="Search or jump to">
           <Search className="size-4" />
         </Button>
+        <RemindersBell />
         <div className="md:hidden">
           <ThemeToggle />
         </div>

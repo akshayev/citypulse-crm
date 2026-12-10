@@ -35,7 +35,7 @@ function ViewSwitch({ view }: { view: "list" | "board" }) {
   );
   return (
     <nav aria-label="View" className="inline-flex gap-1 rounded-lg bg-muted p-1">
-      {item("/dashboard", "list", List, "List")}
+      {item("/dashboard/leads", "list", List, "List")}
       {item("/dashboard/board", "board", LayoutGrid, "Board")}
     </nav>
   );

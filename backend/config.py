@@ -62,6 +62,13 @@ class Settings(BaseSettings):
     max_request_bytes: int = 65536  # 64 KB — generous for our small JSON bodies
     dlq_heartbeat_max_age_seconds: int = 180  # 3x the 60s worker loop interval
 
+    # Follow-up reminders over web push (Phase 4). Off unless both keys are set.
+    # The subject is a contact URL push services can reach us at.
+    vapid_public_key: str | None = None
+    vapid_private_key: str | None = None
+    vapid_subject: str = "https://citypulse-crm.vercel.app"
+    reminder_interval_seconds: int = 60
+
     # Error tracking (B3): Sentry stays disabled unless a DSN is provided, so
     # local/dev/CI runs never phone home. traces_sample_rate is kept low to stay
     # within free-tier transaction budgets.

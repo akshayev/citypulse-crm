@@ -6,7 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
-import { MessageSquare, ArrowRightLeft, Sparkles, UserPlus, Phone, MessageCircle, MapPin } from "lucide-react";
+import { MessageSquare, ArrowRightLeft, Sparkles, UserPlus, Phone, MessageCircle, MapPin, AlarmClock } from "lucide-react";
 import { followUpLabel } from "@/lib/leads/dates";
 import { outcomeLabel, type Channel } from "@/lib/leads/outcomes";
 import { stageOf } from "@/lib/leads/stages";
@@ -17,7 +17,7 @@ import { toast } from "sonner";
 
 interface ActivityRow {
   id: string;
-  type: "note" | "status_change" | "pitch" | "assignment" | Channel;
+  type: "note" | "status_change" | "pitch" | "assignment" | "snooze" | Channel;
   content: string | null;
   meta: {
     outcome?: string;
@@ -37,10 +37,12 @@ const ICONS = {
   call: Phone,
   whatsapp: MessageCircle,
   visit: MapPin,
+  snooze: AlarmClock,
 } as const;
 
 /** Heading for an entry, e.g. "Call: No answer" or "New → Contacted". */
 function title(a: ActivityRow) {
+  if (a.type === "snooze" && a.meta?.to) return `Snoozed to ${followUpLabel(a.meta.to)}`;
   if (a.type === "status_change" && a.meta?.from && a.meta?.to) {
     return `${stageOf(a.meta.from).label} → ${stageOf(a.meta.to).label}`;
   }

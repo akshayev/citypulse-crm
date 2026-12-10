@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "next-themes";
@@ -13,7 +13,10 @@ export const metadata: Metadata = {
   title: "CityPulse CRM — find, score and win local business leads",
   description:
     "CityPulse finds new local businesses, scores them with AI and helps your team work every lead.",
+  appleWebApp: { capable: true, title: "CityPulse" },
 };
+
+export const viewport: Viewport = { themeColor: "#0f766e" };
 
 export default function RootLayout({
   children,

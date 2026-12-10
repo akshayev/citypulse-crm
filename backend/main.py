@@ -45,6 +45,7 @@ from backend.database.dlq import (
 )
 from backend.database.runs import create_run, update_run, _now
 from backend.database.metrics import get_pipeline_metrics, get_dlq_status
+from backend.notifications.push import push_enabled, reminder_worker, send_to_user
 from fastapi import Header, Depends
 
 # Configure logging
@@ -237,9 +238,11 @@ async def lifespan(app: FastAPI):
     # the worker's first loop iteration runs.
     _dlq_last_beat = time.monotonic()
     task = asyncio.create_task(dlq_retry_worker())
+    reminders = asyncio.create_task(reminder_worker())
     logger.info("🚀 CityPulse Backend started. DLQ worker running.")
     yield
     task.cancel()
+    reminders.cancel()
     # Graceful shutdown: mark any in-flight runs as interrupted so the UI does
     # not show them stuck forever (best-effort).
     for rid in list(_active_runs):
@@ -731,6 +734,31 @@ async def review_duplicate(
         "place_id": cand["place_id"],
         "scored": score.get("scored", 0),
     }
+
+
+class PushTestRequest(BaseModel):
+    user_id: uuid.UUID
+
+
+@app.post("/api/push/test", dependencies=[Depends(verify_api_key)])
+@limiter.limit(_score_rate_limit)
+async def push_test(request: Request, body: PushTestRequest):
+    """Send a test reminder to every device of one user.
+    (The Next.js route passes the signed-in user's own id.)"""
+    if not push_enabled():
+        raise HTTPException(status_code=503, detail="Reminders are not set up on the server.")
+    sent = await send_to_user(
+        str(body.user_id),
+        {
+            "title": "Reminders are on",
+            "body": "You'll get a notification here when a follow-up is due.",
+            "url": "/dashboard",
+            "tag": "test",
+        },
+    )
+    if not sent:
+        raise HTTPException(status_code=404, detail="No device with reminders turned on.")
+    return {"sent": sent}
 
 
 @app.post("/api/score/{place_id}", dependencies=[Depends(verify_api_key)])

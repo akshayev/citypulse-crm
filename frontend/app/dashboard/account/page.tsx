@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useSignOut } from "@/components/shell/use-sign-out";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
 import { User, Lock, LogOut } from "lucide-react";
@@ -18,6 +19,7 @@ import { User, Lock, LogOut } from "lucide-react";
  * not editable here.
  */
 export default function AccountPage() {
+  const signOut = useSignOut();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
@@ -76,13 +78,6 @@ export default function AccountPage() {
     setPassword("");
     setConfirm("");
     toast.success("Password updated.");
-  }
-
-  async function handleLogout() {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.push("/login");
-    router.refresh();
   }
 
   if (!loaded) {
@@ -185,7 +180,7 @@ export default function AccountPage() {
             End your session on this device.
           </p>
         </div>
-        <Button variant="outline" onClick={handleLogout} className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive">
+        <Button variant="outline" onClick={() => void signOut()} className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive">
           <LogOut className="w-4 h-4" /> Sign out
         </Button>
       </div>

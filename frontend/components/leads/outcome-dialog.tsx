@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { createClient } from "@/lib/supabase/client";
-import { followUpLabel, inDays } from "@/lib/leads/dates";
+import { inDays, isPast } from "@/lib/leads/dates";
 import {
   CHANNELS,
   OUTCOMES,
@@ -20,40 +20,27 @@ import {
 } from "@/lib/leads/outcomes";
 import { STAGES, isClosed, type LeadStatus } from "@/lib/leads/stages";
 import type { Lead } from "@/lib/leads/types";
-import { cn } from "@/lib/utils";
+import { Chip } from "./chip";
+import { FollowUpFields } from "./follow-up-fields";
 import { LostReasonFields } from "./stage-change";
 
-const QUICK = [
-  { days: 1, label: "Tomorrow" },
-  { days: 3, label: "3 days" },
-  { days: 7, label: "1 week" },
-];
-
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "rounded-full border px-3 py-1.5 text-xs transition-colors",
-        active ? "border-primary bg-primary text-primary-foreground" : "hover:bg-accent"
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-/** Log a call, WhatsApp or visit: what happened, the stage and the next step. */
-export function OutcomeDialog({
+/**
+ * What happened on a call, WhatsApp or visit: the result, the stage and the next
+ * step. Used in a dialog on the lead page and inline in the Today session.
+ */
+export function OutcomeForm({
   lead,
   initialChannel,
-  onClose,
+  onSaved,
+  onCancel,
+  onTaken,
 }: {
   lead: Lead;
   initialChannel: Channel;
-  onClose: () => void;
+  onSaved: () => void;
+  onCancel: () => void;
+  /** The database refused because a teammate has taken the lead. */
+  onTaken?: () => void;
 }) {
   const queryClient = useQueryClient();
   const [channel, setChannel] = useState<Channel>(initialChannel);
@@ -69,7 +56,7 @@ export function OutcomeDialog({
   const closed = isClosed(stage);
   const missing = !outcomeId
     ? "Pick what happened."
-    : !closed && !followUp
+    : !closed && (!followUp || isPast(followUp))
       ? "Set the next follow-up."
       : stage === "lost" && !lostReason
         ? "Choose why it was lost."
@@ -102,22 +89,17 @@ export function OutcomeDialog({
       toast.success("Logged.");
       queryClient.invalidateQueries({ queryKey: ["leads"] });
       queryClient.invalidateQueries({ queryKey: ["lead-activity", lead.id] });
-      onClose();
+      onSaved();
     } catch (e) {
-      toast.error((e as { message?: string }).message || "Couldn't save. Try again.");
+      const err = e as { message?: string; code?: string };
+      if (err.code === "42501" && onTaken) onTaken();
+      else toast.error(err.message || "Couldn't save. Try again.");
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Log the result</DialogTitle>
-          <DialogDescription>{lead.cleaned_shops?.shop_name}</DialogDescription>
-        </DialogHeader>
-
         <form
           className="space-y-4"
           onSubmit={(e) => {
@@ -182,26 +164,7 @@ export function OutcomeDialog({
           {!closed && (
             <fieldset>
               <legend className="mb-2 text-sm font-medium">Next follow-up</legend>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {QUICK.map((q) => (
-                  <Chip
-                    key={q.days}
-                    active={followUp?.getTime() === inDays(q.days).getTime()}
-                    onClick={() => setFollowUp(inDays(q.days))}
-                  >
-                    {q.label}
-                  </Chip>
-                ))}
-                <Input
-                  type="date"
-                  aria-label="Pick a follow-up date"
-                  min={inDays(1).toLocaleDateString("en-CA")}
-                  value={followUp ? followUp.toLocaleDateString("en-CA") : ""}
-                  onChange={(e) => setFollowUp(e.target.value ? new Date(`${e.target.value}T10:00:00`) : null)}
-                  className="h-8 w-40 text-xs"
-                />
-              </div>
-              {followUp && <p className="mt-1.5 text-xs text-muted-foreground">{followUpLabel(followUp.toISOString())}</p>}
+              <FollowUpFields value={followUp} onChange={setFollowUp} />
             </fieldset>
           )}
 
@@ -227,7 +190,7 @@ export function OutcomeDialog({
               {missing}
             </p>
             <div className="flex gap-2">
-              <Button type="button" variant="ghost" onClick={onClose}>
+              <Button type="button" variant="ghost" onClick={onCancel}>
                 Cancel
               </Button>
               <Button type="submit" disabled={!!missing || saving}>
@@ -237,6 +200,26 @@ export function OutcomeDialog({
             </div>
           </div>
         </form>
+  );
+}
+
+export function OutcomeDialog({
+  lead,
+  initialChannel,
+  onClose,
+}: {
+  lead: Lead;
+  initialChannel: Channel;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Log the result</DialogTitle>
+          <DialogDescription>{lead.cleaned_shops?.shop_name}</DialogDescription>
+        </DialogHeader>
+        <OutcomeForm lead={lead} initialChannel={initialChannel} onSaved={onClose} onCancel={onClose} />
       </DialogContent>
     </Dialog>
   );

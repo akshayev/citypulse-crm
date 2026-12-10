@@ -51,6 +51,8 @@ CityPulse CRM is a **data-engineering portfolio project** that demonstrates a co
 - 📊 **Pipeline Observability** — Per-run metrics, LLM token/cost tracking, `/api/metrics` endpoint
 
 ### CRM & Product
+- ☀️ **Today** — Overdue and due follow-ups, new hot leads and leads with no next step, with a one-at-a-time **Start** mode and snooze
+- 🔔 **Reminders** — A notification when a follow-up is due, even with the app closed, plus a morning summary (web push; on iPhone add the app to the Home Screen first)
 - 🔎 **Lead list** — Server-side search, filters (stage, heat, city, niche, tags, follow-up due, owner), counts and paging over every lead
 - 📋 **Real-time Kanban Board** — Seven stages, drag-and-drop with optimistic UI updates via Supabase Realtime
 - 👤 **Lead page** — Call, WhatsApp, directions, score explanation and full history
@@ -246,7 +248,7 @@ citypulse-crm/
 ├── frontend/
 │   ├── app/
 │   │   ├── (auth)/                     # login, signup, forgot-password, reset-password
-│   │   ├── dashboard/                  # Lead list, board, lead page, scrapes, analytics, settings, account
+│   │   ├── dashboard/                  # Today, lead list, board, lead page, scrapes, analytics, settings, account
 │   │   ├── api/                        # Auth-gated route handlers (scrape, usage, generate-pitch, metrics, dlq)
 │   │   ├── layout.tsx                  # Root layout with providers
 │   │   ├── page.tsx                    # Landing page

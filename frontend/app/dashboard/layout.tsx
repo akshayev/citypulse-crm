@@ -48,7 +48,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
 
   // Store → URL (debounced). Only the list and board carry ?q.
   useEffect(() => {
-    if (pathname !== "/dashboard" && pathname !== "/dashboard/board") return;
+    if (pathname !== "/dashboard/leads" && pathname !== "/dashboard/board") return;
     const timer = setTimeout(() => {
       const currentQ = new URLSearchParams(window.location.search).get("q") || "";
       if (searchQuery !== currentQ) {

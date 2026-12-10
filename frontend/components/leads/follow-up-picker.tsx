@@ -1,36 +1,30 @@
 "use client";
 
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { CalendarClock } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { followUpLabel, inDays, isOverdue } from "@/lib/leads/dates";
-import { updateLead } from "@/lib/leads/mutations";
+import { followUpLabel, isOverdue, isPast } from "@/lib/leads/dates";
 import type { Lead } from "@/lib/leads/types";
 import { cn } from "@/lib/utils";
+import { FollowUpFields } from "./follow-up-fields";
+import { useSnooze } from "./use-snooze";
 
 /** Show and reschedule the next follow-up without logging a contact. */
 export function FollowUpPicker({ lead }: { lead: Lead }) {
-  const queryClient = useQueryClient();
+  const snooze = useSnooze();
   const [open, setOpen] = useState(false);
+  const [date, setDate] = useState<Date | null>(null);
   const at = lead.next_follow_up_at;
 
-  async function set(date: Date) {
-    setOpen(false);
-    try {
-      await updateLead(lead, { next_follow_up_at: date.toISOString() });
-      queryClient.invalidateQueries({ queryKey: ["leads"] });
-      toast.success(`Follow-up set: ${followUpLabel(date.toISOString())}`);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't set the follow-up.");
-    }
-  }
-
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (o) setDate(null);
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           variant="outline"
@@ -42,24 +36,19 @@ export function FollowUpPicker({ lead }: { lead: Lead }) {
           {at ? `Follow up ${followUpLabel(at)}` : "Set follow-up"}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-60 space-y-2" align="start">
-        <div className="grid grid-cols-3 gap-1">
-          {[
-            [1, "Tomorrow"],
-            [3, "3 days"],
-            [7, "1 week"],
-          ].map(([days, label]) => (
-            <Button key={label} variant="secondary" size="sm" className="text-xs" onClick={() => set(inDays(days as number))}>
-              {label}
-            </Button>
-          ))}
-        </div>
-        <Input
-          type="date"
-          aria-label="Follow-up date"
-          min={inDays(1).toLocaleDateString("en-CA")}
-          onChange={(e) => e.target.value && set(new Date(`${e.target.value}T10:00:00`))}
-        />
+      <PopoverContent className="w-80 max-w-[calc(100vw-2rem)] space-y-3" align="start">
+        <FollowUpFields value={date} onChange={setDate} />
+        <Button
+          size="sm"
+          className="w-full"
+          disabled={!date || isPast(date)}
+          onClick={async () => {
+            setOpen(false);
+            await snooze(lead.id, date!);
+          }}
+        >
+          Set follow-up
+        </Button>
       </PopoverContent>
     </Popover>
   );

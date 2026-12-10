@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,8 @@ const OPTIONS = [
   { value: "dark", label: "Dark", icon: Moon },
   { value: "system", label: "System", icon: Monitor },
 ] as const;
+
+const subscribe = () => () => {};
 
 /** Icon button + menu: Light / Dark / System. */
 export function ThemeToggle({ className }: { className?: string }) {
@@ -44,7 +47,11 @@ export function ThemeToggle({ className }: { className?: string }) {
 
 /** Three-way segmented control (used in the mobile "More" sheet). */
 export function ThemeSegmented() {
-  const { theme, setTheme } = useTheme();
+  const { theme: stored, setTheme } = useTheme();
+  // The chosen theme only exists in the browser; render nothing selected until
+  // hydrated, so the server and client markup match.
+  const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
+  const theme = hydrated ? stored : undefined;
   return (
     <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
       {OPTIONS.map((o) => (

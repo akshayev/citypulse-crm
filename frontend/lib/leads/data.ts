@@ -87,3 +87,31 @@ export function useLead(id: string) {
     },
   });
 }
+
+export type TodayBucket = "overdue" | "today" | "new_hot" | "no_next_step";
+export type TodayScope = "mine" | "team";
+export interface TodayItem {
+  bucket: TodayBucket;
+  lead: Lead;
+}
+
+export const TODAY_BUCKETS: { id: TodayBucket; title: string; short: string }[] = [
+  { id: "overdue", title: "Overdue", short: "overdue" },
+  { id: "today", title: "Due today", short: "today" },
+  { id: "new_hot", title: "New hot leads", short: "new hot leads" },
+  { id: "no_next_step", title: "Needs a next step", short: "need a next step" },
+];
+
+/** The signed-in user's work for today ("team" is honoured for admins only). */
+export function useTodayQueue(scope: TodayScope) {
+  return useQuery({
+    queryKey: ["leads", "today", scope],
+    queryFn: async () => {
+      const { data, error } = await createClient().rpc("today_queue", { p: { scope } });
+      if (error) throw error;
+      return (data ?? []) as TodayItem[];
+    },
+    // Follow-ups come due and the day rolls over without any row changing.
+    refetchInterval: 5 * 60 * 1000,
+  });
+}
