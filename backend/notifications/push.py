@@ -58,7 +58,9 @@ def due_message(rows: list[dict]) -> dict:
         outcome = OUTCOME_LABELS.get(row.get("last_outcome") or "")
         return {
             "title": f"Follow up: {name}",
-            "body": f"Last time: {outcome}" if outcome else "Your follow-up is due now.",
+            "body": (
+                f"Last time: {outcome}" if outcome else "Your follow-up is due now."
+            ),
             "url": f"/dashboard/leads/{row['lead_id']}",
             "tag": "followups",
         }
@@ -119,7 +121,12 @@ async def send_to_user(user_id: str, payload: dict) -> int:
             await asyncio.to_thread(_send_one, sub, payload)
             sent += 1
             await asyncio.to_thread(
-                table.update({"failures": 0, "last_success_at": datetime.now(timezone.utc).isoformat()})
+                table.update(
+                    {
+                        "failures": 0,
+                        "last_success_at": datetime.now(timezone.utc).isoformat(),
+                    }
+                )
                 .eq("id", sub["id"])
                 .execute
             )

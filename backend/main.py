@@ -746,7 +746,9 @@ async def push_test(request: Request, body: PushTestRequest):
     """Send a test reminder to every device of one user.
     (The Next.js route passes the signed-in user's own id.)"""
     if not push_enabled():
-        raise HTTPException(status_code=503, detail="Reminders are not set up on the server.")
+        raise HTTPException(
+            status_code=503, detail="Reminders are not set up on the server."
+        )
     sent = await send_to_user(
         str(body.user_id),
         {
@@ -757,7 +759,9 @@ async def push_test(request: Request, body: PushTestRequest):
         },
     )
     if not sent:
-        raise HTTPException(status_code=404, detail="No device with reminders turned on.")
+        raise HTTPException(
+            status_code=404, detail="No device with reminders turned on."
+        )
     return {"sent": sent}
 
 
