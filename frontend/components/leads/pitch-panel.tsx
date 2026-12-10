@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, MessageCircle, Save, Sparkles } from "lucide-react";
+import { announceClaim } from "@/lib/leads/mutations";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -38,6 +39,7 @@ export function PitchPanel({ lead, onSent }: { lead: Lead; onSent: () => void })
       return;
     }
     setSaved(value);
+    if (!lead.assigned_to) announceClaim();
     queryClient.invalidateQueries({ queryKey: ["leads"] });
     queryClient.invalidateQueries({ queryKey: ["lead-activity", lead.id] });
   }

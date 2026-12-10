@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { announceClaim } from "@/lib/leads/mutations";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -87,6 +88,7 @@ export function OutcomeForm({
       });
       if (error) throw error;
       toast.success("Logged.");
+      if (!lead.assigned_to) announceClaim();
       queryClient.invalidateQueries({ queryKey: ["leads"] });
       queryClient.invalidateQueries({ queryKey: ["lead-activity", lead.id] });
       onSaved();

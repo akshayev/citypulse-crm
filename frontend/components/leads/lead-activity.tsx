@@ -14,6 +14,8 @@ import { PITCH_LANGUAGES } from "@/lib/leads/use-pitch-stream";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { useTeamOptions } from "@/lib/team/data";
 
 interface ActivityRow {
   id: string;
@@ -25,9 +27,15 @@ interface ActivityRow {
     language?: string;
     from?: string;
     to?: string;
+    /** assignment: auto | admin | claim | release */
+    via?: string;
+    city?: string;
   } | null;
+  created_by: string | null;
   created_at: string;
 }
+
+type NameOf = (id: string | null | undefined) => string;
 
 const ICONS = {
   note: MessageSquare,
@@ -40,8 +48,23 @@ const ICONS = {
   snooze: AlarmClock,
 } as const;
 
+function assignmentTitle(a: ActivityRow, name: NameOf) {
+  const m = a.meta ?? {};
+  switch (m.via) {
+    case "claim":
+      return `Claimed by ${name(m.to)}`;
+    case "release":
+      return "Put back in the pool";
+    case "auto":
+      return `Auto-assigned to ${name(m.to)}${m.city ? ` (${m.city})` : ""}`;
+    default:
+      return m.from ? `Moved from ${name(m.from)} to ${name(m.to)}` : `Assigned to ${name(m.to)}`;
+  }
+}
+
 /** Heading for an entry, e.g. "Call: No answer" or "New → Contacted". */
-function title(a: ActivityRow) {
+function title(a: ActivityRow, name: NameOf) {
+  if (a.type === "assignment") return assignmentTitle(a, name);
   if (a.type === "snooze" && a.meta?.to) return `Snoozed to ${followUpLabel(a.meta.to)}`;
   if (a.type === "status_change" && a.meta?.from && a.meta?.to) {
     return `${stageOf(a.meta.from).label} → ${stageOf(a.meta.to).label}`;
@@ -63,6 +86,10 @@ function title(a: ActivityRow) {
 export function LeadActivity({ leadId }: { leadId: string }) {
   const queryClient = useQueryClient();
   const [note, setNote] = useState("");
+  const { user } = useCurrentUser();
+  const people = useTeamOptions(user?.id, user?.role === "admin");
+  const name: NameOf = (id) =>
+    !id ? "someone" : id === user?.id ? "you" : (people.find((p) => p.id === id)?.label ?? "a teammate");
 
   const {
     data: activity = [],
@@ -74,7 +101,7 @@ export function LeadActivity({ leadId }: { leadId: string }) {
       const supabase = createClient();
       const { data, error } = await supabase
         .from("lead_activity")
-        .select("id, type, content, meta, created_at")
+        .select("id, type, content, meta, created_by, created_at")
         .eq("lead_id", leadId)
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -150,7 +177,7 @@ export function LeadActivity({ leadId }: { leadId: string }) {
                   <Icon className="w-3.5 h-3.5 text-primary" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  {title(a) && <p className="text-sm font-medium">{title(a)}</p>}
+                  {title(a, name) && <p className="text-sm font-medium">{title(a, name)}</p>}
                   {/* The status line's text repeats its title; a draft message is long. */}
                   {a.content && a.type !== "status_change" && (
                     <p
@@ -169,6 +196,7 @@ export function LeadActivity({ leadId }: { leadId: string }) {
                     {formatDistanceToNow(new Date(a.created_at), {
                       addSuffix: true,
                     })}
+                    {a.created_by ? ` · ${name(a.created_by) === "you" ? "You" : name(a.created_by)}` : ""}
                   </p>
                 </div>
               </li>

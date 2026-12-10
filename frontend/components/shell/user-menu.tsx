@@ -68,7 +68,7 @@ export function UserMenu({ collapsed = false }: { collapsed?: boolean }) {
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={signOut}>
+        <DropdownMenuItem variant="destructive" onSelect={() => void signOut()}>
           <LogOut className="size-4" /> Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>

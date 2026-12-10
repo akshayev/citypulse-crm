@@ -69,6 +69,9 @@ class Settings(BaseSettings):
     vapid_subject: str = "https://citypulse-crm.vercel.app"
     reminder_interval_seconds: int = 60
 
+    # Public address of the web app; invite links point here (Phase 5).
+    site_url: str = "https://citypulse-crm.vercel.app"
+
     # Error tracking (B3): Sentry stays disabled unless a DSN is provided, so
     # local/dev/CI runs never phone home. traces_sample_rate is kept low to stay
     # within free-tier transaction budgets.

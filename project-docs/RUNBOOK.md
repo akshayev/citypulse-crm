@@ -143,7 +143,45 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
   user_id = '…';`. No rows: the device isn't subscribed. Send a test from
   Settings. A lead reminds only its owner (`assigned_to`).
 
-## 8. Common incidents
+## 8. Team and assignment (Phase 5)
+
+- **Inviting.** Team → Invite teammate. Supabase emails a one-time link
+  (`/auth/confirm` → `/welcome`, where they choose a password). If the email
+  can't be sent, the account is still created and the admin gets a link to
+  share instead. **Copy invite link** makes a new link for someone who hasn't
+  joined; it replaces any earlier link. Links expire after 24 hours.
+- **Email (Gmail SMTP).** Supabase's own mailer only manages a few emails an
+  hour. To send from a Gmail address:
+  1. Turn on 2-Step Verification for the Google account.
+  2. Create an app password at <https://myaccount.google.com/apppasswords>.
+  3. Supabase → Authentication → Emails → SMTP Settings: host `smtp.gmail.com`,
+     port `465`, username = the Gmail address, password = the app password,
+     sender email = the same address, sender name `CityPulse`.
+  4. Authentication → Rate Limits: raise emails per hour (e.g. 30).
+
+  Gmail allows about 500 emails a day. The invite email text is in
+  `supabase/templates/invite.html` (paste it into Emails → Invite user).
+- **Auth settings that must stay set** (Authentication → Sign In / Providers
+  and URL Configuration): sign-ups **off**; Site URL
+  `https://citypulse-crm.vercel.app`; redirect URLs include
+  `https://citypulse-crm.vercel.app/**`; email OTP expiry 86400 s.
+- **Roles.** Team → row menu → Make admin / Make sales rep. Takes effect on the
+  next request (the database reads `profiles.role`; `app_metadata.role` is kept
+  in step for the record).
+- **Deactivating** moves the person's open leads to a teammate or the pool,
+  keeps their won/lost leads under their name, deletes their reminder devices
+  and bans the account. Reactivate undoes the ban; it doesn't move leads back.
+- **Auto-assignment.** A new lead whose shop city is in a rep's cities goes to
+  the active rep with the fewest auto-assigned leads today (India time), then
+  the one who got a lead longest ago, up to their daily limit. Admins are never
+  auto-assigned. Leftovers stay unassigned. **Hand out unassigned leads** runs
+  the same rule over existing unassigned New leads. A rep gets a notification
+  for leads given to them (by auto-assignment or an admin).
+- **Locked out (no admin can sign in):** in the SQL Editor,
+  `update profiles set role = 'admin', active = true where email = '…';`
+  and `update auth.users set banned_until = null where email = '…';`.
+
+## 9. Common incidents
 
 | Symptom | First checks | Likely fix |
 |---------|--------------|-----------|

@@ -14,6 +14,7 @@ import { STAGES } from "@/lib/leads/stages";
 import { FollowUpText } from "@/components/leads/follow-up-text";
 import { useIsDesktop } from "@/lib/hooks/use-is-desktop";
 import { ShopAvatar } from "@/components/leads/shop-avatar";
+import { OwnerAvatar } from "@/components/leads/owner-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -269,6 +270,7 @@ export function KanbanCard({ lead, isDragging = false, onMove }: KanbanCardProps
                   {shop.rating} ({shop.review_count})
                 </span>
               )}
+              <OwnerAvatar lead={lead} />
             </p>
           </div>
           <div className="flex flex-col items-end gap-1.5">

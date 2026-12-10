@@ -15,8 +15,8 @@ import { User, Lock, LogOut } from "lucide-react";
 
 /**
  * Account / profile page (C3). Lets a signed-in user update their display name
- * and password, and sign out. Role lives in app_metadata and is intentionally
- * not editable here.
+ * and password, and sign out. Role lives in profiles and is changed only by an
+ * admin on the Team page.
  */
 export default function AccountPage() {
   const signOut = useSignOut();

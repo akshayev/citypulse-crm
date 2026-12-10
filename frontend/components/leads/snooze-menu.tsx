@@ -31,7 +31,7 @@ export function SnoozeMenu({
   const name = lead.cleaned_shops?.shop_name || "lead";
 
   async function run(until: Date) {
-    if (await snooze(lead.id, until)) onSnoozed?.();
+    if (await snooze(lead.id, until, !lead.assigned_to)) onSnoozed?.();
   }
 
   return (

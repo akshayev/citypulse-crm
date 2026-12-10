@@ -52,6 +52,8 @@ CityPulse CRM is a **data-engineering portfolio project** that demonstrates a co
 
 ### CRM & Product
 - ☀️ **Today** — Overdue and due follow-ups, new hot leads and leads with no next step, with a one-at-a-time **Start** mode and snooze
+- 👥 **Team** — Invite teammates by email (or a link to share on WhatsApp), set the cities each rep covers, change roles and deactivate people; every lead shows its owner
+- 🔀 **Lead assignment** — New leads go round robin to reps covering the shop's city, up to a daily limit per rep; the rest wait in a pool for anyone to **Claim**; admins assign and bulk-assign
 - 🔔 **Reminders** — A notification when a follow-up is due, even with the app closed, plus a morning summary (web push; on iPhone add the app to the Home Screen first)
 - 🔎 **Lead list** — Server-side search, filters (stage, heat, city, niche, tags, follow-up due, owner), counts and paging over every lead
 - 📋 **Real-time Kanban Board** — Seven stages, drag-and-drop with optimistic UI updates via Supabase Realtime
@@ -207,17 +209,18 @@ npm run dev                               # http://localhost:3000
 
 ### First Login
 
-Sign up in the app, then promote yourself to admin in the Supabase **SQL Editor** (new users default to `sales_rep`; the role lives in `app_metadata`, which users cannot edit):
+Accounts are invite-only (public sign-up is off). Create the first account in Supabase (**Authentication → Users → Add user**, with a password), then make it an admin in the **SQL Editor**:
 
 ```sql
+UPDATE profiles SET role = 'admin' WHERE email = 'you@example.com';
 UPDATE auth.users
 SET raw_app_meta_data = COALESCE(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'
 WHERE email = 'you@example.com';
 ```
 
-Log out and back in so your session carries the role. Admins can start scrapes and manage the DNC list. Change your password any time under **Settings → Change password**. See [Security Model](#-security-model) for details.
+Sign in, set your name under **Account**, then invite everyone else from **Team**. Each person gets an email (or a link you share) and chooses their own password. See [Security Model](#-security-model) for details.
 
-> **Free-tier email limit:** Supabase's built-in mailer sends only a few emails per hour. For first setup turn **Confirm email** off (Authentication → Sign In / Providers → Email), and configure custom SMTP (e.g. Resend's free tier) before enabling it.
+> **Email:** Supabase's built-in mailer sends only a few emails per hour. Set up custom SMTP (the runbook has the Gmail steps) so invites arrive; until then use **Copy invite link** on the Team page.
 
 ---
 
@@ -324,8 +327,9 @@ Canonical DDL: [`project-docs/schema.sql`](project-docs/schema.sql) + [`project-
 
 | Layer | Implementation |
 |-------|---------------|
-| **Authentication** | Supabase email/password. Edge middleware guards `/dashboard`; API route handlers require a valid session. |
-| **Authorization** | RLS on every table. Admin = `app_metadata.role == 'admin'` (server-set only — closes self-promotion). Sales reps see assigned + unassigned leads. |
+| **Authentication** | Supabase email/password, invite-only (sign-up disabled). Invite links are one-time and expire in 24 h. Middleware guards `/dashboard`; API route handlers require a valid session. |
+| **Authorization** | RLS on every table. Role and active status live in `profiles` (writable only by the backend / admin functions), so a role change or deactivation applies on the next request. Reps see their own leads, the unassigned pool and only those leads' shops; deactivated users see nothing and are banned from signing in. |
+| **Team admin** | `/api/users/*` (Next.js) checks the caller is an active admin, passes their id to the backend, and the database checks it again (`_assert_admin`). You can't demote or deactivate yourself, and the last admin can't be removed. |
 | **Secrets** | Service-role key → backend only; anon key → browser; `BACKEND_API_KEY` → server-side proxy. Prod refuses to boot with default/blank keys. |
 | **Scrape access** | `/api/scrape` (frontend route) returns 403 unless the user is admin; the backend additionally requires `X-API-Key`, compared in constant time. |
 | **Quota RPCs** | `increment_scraper_runs` → service role only; `increment_gemini_calls` → signed-in users + service role; `anon` has no access (verified in Postgres). |
@@ -351,7 +355,7 @@ All endpoints (except health) require `X-API-Key` header authentication.
 | `GET` | `/api/metrics?days=30` | Pipeline funnel, cost, provider split | — |
 | `GET` | `/api/dlq/status` | DLQ health: counts by status + oldest pending | — |
 
-**Frontend proxy routes** (Next.js `/api/*`): `scrape`, `usage`, `generate-pitch`, `metrics`, `dlq` — each validates the user session before forwarding to the backend.
+**Frontend proxy routes** (Next.js `/api/*`): `scrape`, `usage`, `generate-pitch`, `metrics`, `dlq`, `duplicates`, `push/test`, `users` — each validates the user session (and, for admin routes, an active admin in `profiles`) before forwarding to the backend.
 
 ---
 
@@ -377,6 +381,8 @@ All endpoints (except health) require `X-API-Key` header authentication.
 | `SENTRY_TRACES_SAMPLE_RATE` | — | Sentry tracing rate (default: `0.1`) |
 | `LOG_JSON` | — | Enable structured JSON logging (default: `false`) |
 | `CORS_ORIGINS` | — | Allowed origins (default: `http://localhost:3000`) |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | — | Web push keys for reminders (off if unset) |
+| `SITE_URL` | — | Web app address used in invite links (default: `https://citypulse-crm.vercel.app`) |
 | `HOST` | — | Bind host (default: `0.0.0.0`) |
 | `PORT` | — | Bind port (default: `8000`) |
 | `SUPABASE_DB_URL` | — | Session-pooler Postgres URL for migrations + backups (not used at runtime; read from the process environment, so pass it inline to `run_migrations.py`) |

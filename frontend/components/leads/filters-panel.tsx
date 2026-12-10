@@ -5,6 +5,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Save, SlidersHorizontal, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { useTeamOptions } from "@/lib/team/data";
 import { useKanbanStore, NO_FILTERS, type ViewFilters } from "@/store/kanban-store";
 import type { DueFilter, OwnerFilter, SortMode } from "@/lib/leads/types";
 import { Badge } from "@/components/ui/badge";
@@ -57,6 +59,9 @@ export function FiltersPanel() {
   const resetFilters = useKanbanStore((s) => s.resetFilters);
 
   const [open, setOpen] = useState(false);
+  const { user } = useCurrentUser();
+  const isAdmin = user?.role === "admin";
+  const people = useTeamOptions(user?.id, isAdmin);
   const [tagInput, setTagInput] = useState(filters.tags.join(", "));
   const [saveName, setSaveName] = useState("");
   const { data: places } = usePlaces(open);
@@ -166,6 +171,15 @@ export function FiltersPanel() {
               <option value="any">Anyone</option>
               <option value="me">Mine</option>
               <option value="unassigned">Unassigned</option>
+              {isAdmin &&
+                people
+                  .filter((t) => !t.isMe)
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label}
+                      {t.active ? "" : " (deactivated)"}
+                    </option>
+                  ))}
             </select>
           </div>
           <div className="space-y-1">

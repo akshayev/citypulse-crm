@@ -18,7 +18,7 @@ from fastapi import FastAPI, HTTPException, BackgroundTasks, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from enum import Enum
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -46,6 +46,7 @@ from backend.database.dlq import (
 from backend.database.runs import create_run, update_run, _now
 from backend.database.metrics import get_pipeline_metrics, get_dlq_status
 from backend.notifications.push import push_enabled, reminder_worker, send_to_user
+from backend import users
 from fastapi import Header, Depends
 
 # Configure logging
@@ -763,6 +764,82 @@ async def push_test(request: Request, body: PushTestRequest):
             status_code=404, detail="No device with reminders turned on."
         )
     return {"sent": sent}
+
+
+# ============================================================================
+# TEAM (Phase 5). The Next.js /api/users routes pass the signed-in admin as
+# acting_user_id; backend.users re-checks they are an active admin.
+# ============================================================================
+
+
+class ActingUser(BaseModel):
+    acting_user_id: uuid.UUID
+
+
+class InviteRequest(ActingUser):
+    email: str = Field(
+        ..., min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+    )
+    full_name: str = Field(..., min_length=1, max_length=120)
+    role: Literal["admin", "sales_rep"] = "sales_rep"
+    cities: list[str] = Field(default_factory=list, max_length=50)
+    daily_cap: int = Field(20, ge=0, le=200)
+
+    @field_validator("email", "full_name", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+
+class RoleRequest(ActingUser):
+    role: Literal["admin", "sales_rep"]
+
+
+class DeactivateRequest(ActingUser):
+    reassign_to: uuid.UUID | None = None
+
+
+@app.post("/api/users/invite", dependencies=[Depends(verify_api_key)])
+@limiter.limit(_score_rate_limit)
+async def users_invite(request: Request, body: InviteRequest):
+    return await users.invite_member(
+        str(body.acting_user_id),
+        body.email.lower(),
+        body.full_name,
+        body.role,
+        [c for c in (c.strip() for c in body.cities) if c][:50],
+        body.daily_cap,
+    )
+
+
+@app.post("/api/users/{user_id}/link", dependencies=[Depends(verify_api_key)])
+@limiter.limit(_score_rate_limit)
+async def users_link(request: Request, user_id: uuid.UUID, body: ActingUser):
+    return await users.invite_link(str(body.acting_user_id), str(user_id))
+
+
+@app.post("/api/users/{user_id}/role", dependencies=[Depends(verify_api_key)])
+@limiter.limit(_score_rate_limit)
+async def users_role(request: Request, user_id: uuid.UUID, body: RoleRequest):
+    return await users.set_role(str(body.acting_user_id), str(user_id), body.role)
+
+
+@app.post("/api/users/{user_id}/deactivate", dependencies=[Depends(verify_api_key)])
+@limiter.limit(_score_rate_limit)
+async def users_deactivate(
+    request: Request, user_id: uuid.UUID, body: DeactivateRequest
+):
+    return await users.deactivate(
+        str(body.acting_user_id),
+        str(user_id),
+        str(body.reassign_to) if body.reassign_to else None,
+    )
+
+
+@app.post("/api/users/{user_id}/reactivate", dependencies=[Depends(verify_api_key)])
+@limiter.limit(_score_rate_limit)
+async def users_reactivate(request: Request, user_id: uuid.UUID, body: ActingUser):
+    return await users.reactivate(str(body.acting_user_id), str(user_id))
 
 
 @app.post("/api/score/{place_id}", dependencies=[Depends(verify_api_key)])

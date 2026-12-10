@@ -20,6 +20,7 @@ import {
   Route,
   Star,
 } from "lucide-react";
+import { OwnerControl, useOwnerLabel } from "@/components/leads/owner-control";
 import { FollowUpPicker } from "@/components/leads/follow-up-picker";
 import { HeatChip } from "@/components/leads/heat-chip";
 import { LeadActivity } from "@/components/leads/lead-activity";
@@ -37,7 +38,6 @@ import { lostReasonLabel, type Channel } from "@/lib/leads/outcomes";
 import { scoreFactors } from "@/lib/leads/score";
 import { STAGES, type LeadStatus } from "@/lib/leads/stages";
 import type { Lead } from "@/lib/leads/types";
-import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { cn, formatPhone } from "@/lib/utils";
 
 function InfoRow({ icon: Icon, label, children }: { icon: typeof Phone; label: string; children: React.ReactNode }) {
@@ -106,7 +106,6 @@ function Actions({ lead, onLog, className }: { lead: Lead; onLog: (c: Channel) =
 function LeadView({ lead }: { lead: Lead }) {
   const router = useRouter();
   const search = useSearchParams();
-  const { user } = useCurrentUser();
   const { requestStage, dialog } = useStageChange();
   const logParam = search.get("log") as Channel | null;
   const [logging, setLogging] = useState<Channel | null>(
@@ -115,7 +114,7 @@ function LeadView({ lead }: { lead: Lead }) {
 
   const shop = lead.cleaned_shops;
   const name = shop?.shop_name || "Unknown business";
-  const owner = !lead.assigned_to ? "Unassigned" : lead.assigned_to === user?.id ? "You" : "Teammate";
+  const owner = useOwnerLabel(lead);
 
   // The board's "AI pitch" button links to #pitch.
   useEffect(() => {
@@ -165,6 +164,7 @@ function LeadView({ lead }: { lead: Lead }) {
               </select>
               {lead.status !== "won" && lead.status !== "lost" && <FollowUpPicker lead={lead} />}
             </div>
+            <OwnerControl lead={lead} />
             <Actions lead={lead} onLog={setLogging} className="hidden md:flex" />
           </div>
         </div>

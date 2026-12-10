@@ -61,9 +61,6 @@ export default async function Home() {
             <Button asChild size="lg">
               <Link href="/login">Sign in</Link>
             </Button>
-            <Button asChild size="lg" variant="outline">
-              <Link href="/signup">Create account</Link>
-            </Button>
           </div>
         </div>
 

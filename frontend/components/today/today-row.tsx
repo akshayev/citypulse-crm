@@ -35,7 +35,7 @@ export function TodayRow({ lead }: { lead: Lead }) {
           {name}
         </Link>
         <p className="truncate text-xs text-muted-foreground">
-          {[shop?.city, shop?.niche, lead.owner === "teammate" ? "Teammate's" : null].filter(Boolean).join(" · ")}
+          {[shop?.city, shop?.niche, lead.owner === "teammate" ? `${lead.owner_name || "A teammate"}'s` : null].filter(Boolean).join(" · ")}
         </p>
         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
           <StageBadge status={lead.status} />

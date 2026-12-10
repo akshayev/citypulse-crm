@@ -46,8 +46,16 @@ export async function updateSession(request: NextRequest) {
   try {
     const {
       data: { user: authUser },
+      error,
     } = await supabase.auth.getUser();
     user = authUser;
+    // Deactivated (banned) by an admin: say so on the sign-in page.
+    if (error?.code === "user_banned" && request.nextUrl.pathname.startsWith("/dashboard")) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      url.search = "?deactivated=1";
+      return NextResponse.redirect(url);
+    }
   } catch {
     // If auth refresh fails in edge/runtime, avoid taking down the entire page.
     return supabaseResponse;
@@ -56,7 +64,8 @@ export async function updateSession(request: NextRequest) {
   // Protected routes: redirect to /login if unauthenticated
   if (
     !user &&
-    request.nextUrl.pathname.startsWith("/dashboard")
+    (request.nextUrl.pathname.startsWith("/dashboard") ||
+      request.nextUrl.pathname === "/welcome")
   ) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
@@ -64,11 +73,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Redirect authenticated users away from auth pages
-  if (
-    user &&
-    (request.nextUrl.pathname === "/login" ||
-      request.nextUrl.pathname === "/signup")
-  ) {
+  if (user && request.nextUrl.pathname === "/login") {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     return NextResponse.redirect(url);

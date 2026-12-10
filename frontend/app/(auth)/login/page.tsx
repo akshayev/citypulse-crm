@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
-import { authErrorMessage, isNetworkError } from "@/lib/supabase/auth-errors";
+import { authErrorMessage, DEACTIVATED_MESSAGE, isNetworkError } from "@/lib/supabase/auth-errors";
 
 /**
  * Login Form Schema (spec: 07-Forms-and-Validation.md)
@@ -29,8 +29,8 @@ export default function LoginPage() {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  // Show the "confirm your email" hint only when relevant (arrived from signup
-  // or hit an unconfirmed-email error) — not on every visit.
+  // Show the "confirm your email" hint only when relevant (hit an
+  // unconfirmed-email error) — not on every visit.
   const [showConfirmHint, setShowConfirmHint] = useState(false);
   const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
   const [resendMsg, setResendMsg] = useState<string | null>(null);
@@ -47,10 +47,15 @@ export default function LoginPage() {
     // Read the query param client-side to avoid a useSearchParams Suspense
     // boundary on this statically-rendered page. Deferred via a timer so the
     // setState isn't synchronous in the effect (react-hooks/set-state-in-effect).
-    const wantsConfirm =
-      new URLSearchParams(window.location.search).get("confirm") === "1";
-    if (!wantsConfirm) return;
-    const id = setTimeout(() => setShowConfirmHint(true), 0);
+    const params = new URLSearchParams(window.location.search);
+    const notice =
+      params.get("error") === "link"
+        ? "That link has expired or was already used. Ask your admin for a new invite, or use “Forgot password”."
+        : params.get("deactivated") === "1"
+          ? DEACTIVATED_MESSAGE
+          : null;
+    if (!notice) return;
+    const id = setTimeout(() => setServerError(notice), 0);
     return () => clearTimeout(id);
   }, []);
 
@@ -122,7 +127,7 @@ export default function LoginPage() {
           )}
 
           {serverError && (
-            <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm">
+            <div role="alert" className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm">
               {serverError}
             </div>
           )}
@@ -182,13 +187,7 @@ export default function LoginPage() {
 
         {/* Footer */}
         <p className="text-center text-muted-foreground text-sm mt-6">
-          Don&apos;t have an account?{" "}
-          <Link
-            href="/signup"
-            className="font-medium text-primary hover:underline"
-          >
-            Create one
-          </Link>
+          New here? Ask your admin for an invite.
         </p>
     </AuthCard>
   );

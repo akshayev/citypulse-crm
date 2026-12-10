@@ -1,4 +1,4 @@
-import { getRouteUser, unauthorized } from "@/lib/auth/require-user";
+import { forbidden, getRouteAdmin, unauthorized } from "@/lib/auth/require-user";
 
 const BACKEND_URL = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
 const BACKEND_API_KEY = process.env.BACKEND_API_KEY;
@@ -17,11 +17,9 @@ export async function POST(
   _request: Request,
   { params }: { params: Promise<{ id: string; action: string }> }
 ) {
-  const { user } = await getRouteUser();
+  const { user, isAdmin } = await getRouteAdmin();
   if (!user) return unauthorized();
-  if (user.app_metadata?.role !== "admin") {
-    return json({ detail: "Admin access required." }, 403);
-  }
+  if (!isAdmin) return forbidden();
 
   const { id, action } = await params;
   if (!UUID_RE.test(id) || (action !== "keep" && action !== "discard")) {

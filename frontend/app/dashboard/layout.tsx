@@ -14,6 +14,8 @@ import { ScrapeProgressOverlay } from "@/components/jobs/scrape-progress-overlay
 import { RunsWatcher } from "@/components/jobs/runs-watcher";
 import { LeadsSync } from "@/components/leads/leads-sync";
 import { Spinner } from "@/components/ui/spinner";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { useSignOut } from "@/components/shell/use-sign-out";
 
 /**
  * Dashboard layout — sidebar (desktop) / bottom nav (phone), top bar, ⌘K palette
@@ -30,6 +32,29 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
   const { searchQuery, setSearchQuery } = useKanbanStore();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const { user } = useCurrentUser();
+  const signOut = useSignOut();
+
+  // An admin deactivated this account: the database already shows them
+  // nothing; sign them out and say why.
+  const signingOut = useRef(false);
+  useEffect(() => {
+    if (user && !user.active && !signingOut.current) {
+      signingOut.current = true;
+      void signOut("/login?deactivated=1");
+    }
+  }, [user, signOut]);
+
+  // ?owner=me (from a "new leads for you" notification): apply once, then drop it.
+  const urlOwner = searchParams.get("owner");
+  useEffect(() => {
+    if (urlOwner !== "me" || pathname !== "/dashboard/leads") return;
+    useKanbanStore.getState().setFilters({ owner: "me" });
+    const params = new URLSearchParams(window.location.search);
+    params.delete("owner");
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname);
+  }, [urlOwner, pathname, router]);
 
   // URL → store: only when the URL's ?q changes from OUTSIDE (page load, back/forward).
   // Values we wrote ourselves (writtenQ) are ignored, otherwise a slow router.replace

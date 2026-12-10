@@ -1,21 +1,15 @@
-import { getRouteUser, unauthorized } from "@/lib/auth/require-user";
+import { forbidden, getRouteAdmin, unauthorized } from "@/lib/auth/require-user";
 
 const BACKEND_URL = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
 const BACKEND_API_KEY = process.env.BACKEND_API_KEY;
 
 export async function POST(request: Request) {
   // Gate: only authenticated users may trigger scrapes (burns SerpApi/Gemini budget).
-  const { user } = await getRouteUser();
+  const { user, isAdmin } = await getRouteAdmin();
   if (!user) return unauthorized();
 
-  // Only admins may spend scrape/AI budget. Role lives in app_metadata, which
-  // users cannot edit (user_metadata would be spoofable).
-  if (user.app_metadata?.role !== "admin") {
-    return new Response(JSON.stringify({ detail: "Admin access required." }), {
-      status: 403,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
+  // Only admins may spend scrape/AI budget (role read from profiles).
+  if (!isAdmin) return forbidden();
 
   if (!BACKEND_API_KEY) {
     return new Response(

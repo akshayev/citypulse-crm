@@ -5,7 +5,11 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
 const nextConfig: NextConfig = {
   async redirects() {
     // The lead list moved from /dashboard to /dashboard/leads; keep old search links working.
-    return [{ source: "/dashboard", has: [{ type: "query", key: "q" }], destination: "/dashboard/leads", permanent: false }];
+    return [
+      { source: "/dashboard", has: [{ type: "query", key: "q" }], destination: "/dashboard/leads", permanent: false },
+      // Accounts are invite-only (Phase 5).
+      { source: "/signup", destination: "/login", permanent: false },
+    ];
   },
   // A stale service worker would keep running old code.
   async headers() {

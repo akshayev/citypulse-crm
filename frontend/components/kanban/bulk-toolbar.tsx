@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { MoveRight, X, Tag, Trash2 } from "lucide-react";
+import { Hand, MoveRight, X, Tag, Trash2, UserRound } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -17,6 +17,9 @@ import { STAGES, type LeadStatus } from "@/lib/leads/stages";
 import { createClient } from "@/lib/supabase/client";
 import { useKanbanStore } from "@/store/kanban-store";
 import { useRole } from "@/lib/hooks/use-role";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { assignLeads, claimLead } from "@/lib/leads/mutations";
+import { useTeamOptions } from "@/lib/team/data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -47,6 +50,8 @@ export function BulkToolbar() {
   const [busy, setBusy] = useState(false);
   const [tagText, setTagText] = useState("");
   const { isAdmin } = useRole();
+  const { user } = useCurrentUser();
+  const people = useTeamOptions(user?.id, isAdmin);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [askLost, setAskLost] = useState(false);
   const [reason, setReason] = useState<LostReason | null>(null);
@@ -98,6 +103,39 @@ export function BulkToolbar() {
       }
       queryClient.invalidateQueries({ queryKey: ["leads"] });
       clearSelection();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function refreshAfterOwnerChange() {
+    queryClient.invalidateQueries({ queryKey: ["leads"] });
+    queryClient.invalidateQueries({ queryKey: ["team", "admin"] });
+    clearSelection();
+  }
+
+  async function assignTo(to: string | null) {
+    setBusy(true);
+    try {
+      const n = await assignLeads(selectedIds, to);
+      const who = to ? (people.find((t) => t.id === to)?.label ?? "a teammate") : "the pool";
+      toast.success(`${n} lead${n === 1 ? "" : "s"} moved to ${who}.`);
+      refreshAfterOwnerChange();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't assign the leads.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function claimSelected() {
+    setBusy(true);
+    try {
+      const results = await Promise.allSettled(selectedIds.map((id) => claimLead(id)));
+      const ok = results.filter((r) => r.status === "fulfilled").length;
+      if (ok === results.length) toast.success(`Claimed ${ok} lead${ok === 1 ? "" : "s"}.`);
+      else toast.warning(`Claimed ${ok} of ${results.length}. A teammate took the rest.`);
+      refreshAfterOwnerChange();
     } finally {
       setBusy(false);
     }
@@ -174,6 +212,31 @@ export function BulkToolbar() {
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
+
+        {isAdmin ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" disabled={busy}>
+                <UserRound className="size-3.5" /> Assign to…
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem onSelect={() => assignTo(null)}>Unassigned (pool)</DropdownMenuItem>
+              {people
+                .filter((t) => t.active)
+                .map((t) => (
+                  <DropdownMenuItem key={t.id} onSelect={() => assignTo(t.id)}>
+                    {t.label}
+                    {t.isMe ? " (you)" : ""}
+                  </DropdownMenuItem>
+                ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <Button variant="outline" size="sm" disabled={busy} onClick={claimSelected}>
+            <Hand className="size-3.5" /> Claim
+          </Button>
+        )}
 
         <form
           onSubmit={(e) => {

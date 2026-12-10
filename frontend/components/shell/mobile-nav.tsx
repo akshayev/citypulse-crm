@@ -78,7 +78,7 @@ export function MobileNav() {
               ))}
             </div>
             <ThemeSegmented />
-            <Button variant="outline" className="w-full justify-start text-destructive" onClick={signOut}>
+            <Button variant="outline" className="w-full justify-start text-destructive" onClick={() => void signOut()}>
               <LogOut className="size-4" /> Sign out
             </Button>
           </div>

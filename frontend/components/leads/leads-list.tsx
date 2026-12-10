@@ -22,8 +22,7 @@ import { HeatChip } from "./heat-chip";
 import { LeadsEmpty } from "./leads-empty";
 import { QuickContact } from "./quick-contact";
 import { StageBadge } from "./stage-badge";
-
-const OWNER = { you: "You", teammate: "Teammate", unassigned: "Unassigned" } as const;
+import { ownerText } from "./owner-avatar";
 
 function isFiltered(f: LeadFilters) {
   return !!(f.q || f.statuses.length || f.heatMin || f.tags.length || f.city || f.niche || f.due || f.owner !== "any");
@@ -155,7 +154,7 @@ function Rows({ leads }: { leads: Lead[] }) {
                 <TableCell>
                   <LastActivity lead={l} />
                 </TableCell>
-                <TableCell className="text-muted-foreground">{OWNER[l.owner ?? "unassigned"]}</TableCell>
+                <TableCell className="text-muted-foreground">{ownerText(l)}</TableCell>
               </TableRow>
             );
           })}

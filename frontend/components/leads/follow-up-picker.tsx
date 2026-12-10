@@ -44,7 +44,7 @@ export function FollowUpPicker({ lead }: { lead: Lead }) {
           disabled={!date || isPast(date)}
           onClick={async () => {
             setOpen(false);
-            await snooze(lead.id, date!);
+            await snooze(lead.id, date!, !lead.assigned_to);
           }}
         >
           Set follow-up

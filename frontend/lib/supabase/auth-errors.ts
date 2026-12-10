@@ -8,6 +8,9 @@
 export const AUTH_UNREACHABLE_MESSAGE =
   "Can't reach the authentication server. Check your internet connection and try again in a moment. If this keeps happening, the service may be temporarily down.";
 
+export const DEACTIVATED_MESSAGE =
+  "This account has been deactivated. Ask your admin if you need access again.";
+
 type MaybeAuthError = { name?: string; message?: string; status?: number } | null | undefined;
 
 export function isNetworkError(error: MaybeAuthError | unknown): boolean {
@@ -27,5 +30,7 @@ export function authErrorMessage(error: MaybeAuthError | unknown): string {
     console.error("Supabase auth request failed (network):", error);
     return AUTH_UNREACHABLE_MESSAGE;
   }
-  return (error as MaybeAuthError)?.message || "Something went wrong. Please try again.";
+  const message = (error as MaybeAuthError)?.message ?? "";
+  if (/banned/i.test(message)) return DEACTIVATED_MESSAGE;
+  return message || "Something went wrong. Please try again.";
 }

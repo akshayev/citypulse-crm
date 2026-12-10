@@ -176,7 +176,7 @@ def test_tick_groups_due_reminders_per_user_and_sends_digests(monkeypatch, keys)
     monkeypatch.setattr(push, "get_supabase_client", lambda: db)
     monkeypatch.setattr(push, "send_to_user", fake_send)
     result = asyncio.run(push.reminder_tick())
-    assert result == {"due_users": 2, "digests": 1}
+    assert result == {"due_users": 2, "digests": 1, "assigned_users": 0}
     assert sent == [
         ("u1", "2 follow-ups due now"),
         ("u2", "Follow up: C"),
@@ -221,3 +221,34 @@ def test_push_test_endpoint(monkeypatch, keys):
     assert client.post(
         "/api/push/test", json={"user_id": "11111111-1111-1111-1111-111111111111"}
     ).status_code in (401, 403)
+
+
+def test_assignment_message():
+    one = push.assignment_message(1, "L9", "Glow Studio")
+    assert one["title"] == "New lead for you"
+    assert one["body"] == "Glow Studio"
+    assert one["url"] == "/dashboard/leads/L9"
+    many = push.assignment_message(4, "L9", "Glow Studio")
+    assert many["title"] == "4 new leads for you"
+    assert many["body"] == "Including Glow Studio."
+    assert many["url"] == "/dashboard/leads?owner=me"
+
+
+def test_tick_sends_assignment_notices(monkeypatch, keys):
+    db = FakeDB(
+        rpcs={
+            "claim_new_assignments": [
+                {"user_id": "u5", "lead_count": 3, "lead_id": "L1", "shop_name": "A"}
+            ]
+        }
+    )
+    sent = []
+
+    async def fake_send(user_id, payload):
+        sent.append((user_id, payload["title"]))
+        return 1
+
+    monkeypatch.setattr(push, "get_supabase_client", lambda: db)
+    monkeypatch.setattr(push, "send_to_user", fake_send)
+    assert asyncio.run(push.reminder_tick())["assigned_users"] == 1
+    assert sent == [("u5", "3 new leads for you")]

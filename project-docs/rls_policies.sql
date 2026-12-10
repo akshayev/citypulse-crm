@@ -235,3 +235,148 @@ CREATE POLICY "saved_filters_delete_own"
 -- Pin search_path on SECURITY DEFINER helpers (mirrors migration 20261209000000)
 ALTER FUNCTION is_admin() SET search_path = public;
 ALTER FUNCTION set_default_app_role() SET search_path = public;
+
+
+-- ==============================================================================
+-- PHASE 5 (supabase/migrations/20261213000000_team.sql) — supersedes the above:
+-- is_admin() now reads public.profiles (role + active), not the JWT, and every
+-- member policy also requires is_member() (an active profile), so a role change
+-- or deactivation takes effect on the next request. Reps see the shops behind
+-- leads they can see, not every shop.
+-- ==============================================================================
+-- -- 2. Roles read from profiles
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION is_member()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND active)
+$$;
+
+CREATE OR REPLACE FUNCTION is_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND active AND role = 'admin')
+$$;
+
+REVOKE EXECUTE ON FUNCTION is_member() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION is_member() TO authenticated, service_role;
+
+ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON profiles FROM anon, authenticated;
+GRANT SELECT (id, full_name, role, active) ON profiles TO authenticated;
+GRANT ALL ON profiles TO service_role;
+
+-- Teammates see each other's names; a deactivated user still sees their own row
+-- (so the app can tell them why everything is empty).
+DROP POLICY IF EXISTS profiles_select_members ON profiles;
+CREATE POLICY profiles_select_members ON profiles
+    FOR SELECT TO authenticated
+    USING (id = (SELECT auth.uid()) OR (SELECT is_member()));
+
+-- ---------------------------------------------------------------------------
+-- 3. Policies: deactivated users see nothing; checks run once per query.
+-- ---------------------------------------------------------------------------
+-- crm_leads
+DROP POLICY IF EXISTS admin_full_access_crm_leads ON crm_leads;
+CREATE POLICY admin_full_access_crm_leads ON crm_leads
+    FOR ALL TO authenticated
+    USING ((SELECT is_admin())) WITH CHECK ((SELECT is_admin()));
+
+DROP POLICY IF EXISTS sales_select_assigned_leads ON crm_leads;
+CREATE POLICY sales_select_assigned_leads ON crm_leads
+    FOR SELECT TO authenticated
+    USING ((SELECT is_member())
+           AND (assigned_to = (SELECT auth.uid()) OR assigned_to IS NULL));
+
+DROP POLICY IF EXISTS sales_update_assigned_leads ON crm_leads;
+CREATE POLICY sales_update_assigned_leads ON crm_leads
+    FOR UPDATE TO authenticated
+    USING ((SELECT is_member())
+           AND (assigned_to = (SELECT auth.uid()) OR assigned_to IS NULL))
+    WITH CHECK ((SELECT is_member()) AND assigned_to = (SELECT auth.uid()));
+
+-- cleaned_shops: reps see the shops behind leads they can see (teammates'
+-- leads stay hidden, including their phone numbers).
+DROP POLICY IF EXISTS admin_full_access_cleaned_shops ON cleaned_shops;
+CREATE POLICY admin_full_access_cleaned_shops ON cleaned_shops
+    FOR ALL TO authenticated
+    USING ((SELECT is_admin())) WITH CHECK ((SELECT is_admin()));
+
+DROP POLICY IF EXISTS sales_select_cleaned_shops ON cleaned_shops;
+CREATE POLICY sales_select_cleaned_shops ON cleaned_shops
+    FOR SELECT TO authenticated
+    USING ((SELECT is_member())
+           AND EXISTS (SELECT 1 FROM crm_leads l
+                       WHERE l.place_id = cleaned_shops.place_id
+                         AND (l.assigned_to = (SELECT auth.uid()) OR l.assigned_to IS NULL)));
+
+-- lead_activity
+DROP POLICY IF EXISTS activity_select_visible_leads ON lead_activity;
+CREATE POLICY activity_select_visible_leads ON lead_activity
+    FOR SELECT TO authenticated
+    USING ((SELECT is_admin())
+           OR ((SELECT is_member())
+               AND EXISTS (SELECT 1 FROM crm_leads l
+                           WHERE l.id = lead_activity.lead_id
+                             AND (l.assigned_to = (SELECT auth.uid()) OR l.assigned_to IS NULL))));
+
+DROP POLICY IF EXISTS activity_insert_visible_leads ON lead_activity;
+CREATE POLICY activity_insert_visible_leads ON lead_activity
+    FOR INSERT TO authenticated
+    WITH CHECK (created_by = (SELECT auth.uid())
+                AND type = 'note'
+                AND ((SELECT is_admin())
+                     OR ((SELECT is_member())
+                         AND EXISTS (SELECT 1 FROM crm_leads l
+                                     WHERE l.id = lead_activity.lead_id
+                                       AND (l.assigned_to = (SELECT auth.uid())
+                                            OR l.assigned_to IS NULL)))));
+
+-- dnc_registry
+DROP POLICY IF EXISTS authenticated_select_dnc ON dnc_registry;
+CREATE POLICY authenticated_select_dnc ON dnc_registry
+    FOR SELECT TO authenticated USING ((SELECT is_member()));
+
+DROP POLICY IF EXISTS sales_insert_dnc ON dnc_registry;
+CREATE POLICY sales_insert_dnc ON dnc_registry
+    FOR INSERT TO authenticated WITH CHECK ((SELECT is_member()));
+
+-- saved_filters
+DROP POLICY IF EXISTS saved_filters_select_own ON saved_filters;
+CREATE POLICY saved_filters_select_own ON saved_filters
+    FOR SELECT TO authenticated
+    USING (user_id = (SELECT auth.uid()) AND (SELECT is_member()));
+
+DROP POLICY IF EXISTS saved_filters_insert_own ON saved_filters;
+CREATE POLICY saved_filters_insert_own ON saved_filters
+    FOR INSERT TO authenticated
+    WITH CHECK (user_id = (SELECT auth.uid()) AND (SELECT is_member()));
+
+-- pipeline_runs / daily_api_usage (read-only for the team)
+DROP POLICY IF EXISTS authenticated_select_pipeline_runs ON pipeline_runs;
+CREATE POLICY authenticated_select_pipeline_runs ON pipeline_runs
+    FOR SELECT TO authenticated USING ((SELECT is_member()));
+
+DROP POLICY IF EXISTS authenticated_select_api_usage ON daily_api_usage;
+CREATE POLICY authenticated_select_api_usage ON daily_api_usage
+    FOR SELECT TO authenticated USING ((SELECT is_member()));
+
+-- Same rule as the policies, for the SECURITY DEFINER lead RPCs.
+CREATE OR REPLACE FUNCTION _can_work_lead(p_assigned_to uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = public
+AS $$
+    SELECT auth.uid() IS NOT NULL
+       AND is_member()
+       AND (is_admin() OR p_assigned_to IS NULL OR p_assigned_to = auth.uid())
+$$;

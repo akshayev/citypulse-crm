@@ -5,8 +5,10 @@ Every REMINDER_INTERVAL_SECONDS the worker:
   1. claims follow-ups that just came due (claim_due_reminders) and sends one
      notification per rep;
   2. between 09:00 and 13:00 India time, sends each rep one morning summary
-     (claim_daily_digests).
-Both RPCs mark what they return in the same statement, so nothing is sent twice.
+     (claim_daily_digests);
+  3. tells reps about leads newly given to them, by auto-assignment or an admin
+     (claim_new_assignments, Phase 5).
+All three RPCs mark what they return in the same statement, so nothing is sent twice.
 Without VAPID keys the worker does nothing.
 """
 
@@ -86,6 +88,23 @@ def digest_message(overdue: int, today: int) -> dict:
     }
 
 
+def assignment_message(count: int, lead_id: str, shop_name: str | None) -> dict:
+    """New leads given to one rep since the last tick."""
+    if count == 1:
+        return {
+            "title": "New lead for you",
+            "body": shop_name or "Open it to make the first contact.",
+            "url": f"/dashboard/leads/{lead_id}",
+            "tag": "assigned",
+        }
+    return {
+        "title": f"{count} new leads for you",
+        "body": f"Including {shop_name}." if shop_name else "Open your leads to start.",
+        "url": "/dashboard/leads?owner=me",
+        "tag": "assigned",
+    }
+
+
 def _send_one(sub: dict, payload: dict) -> None:
     webpush(
         subscription_info={
@@ -159,7 +178,18 @@ async def reminder_tick() -> dict:
     for row in digests.data or []:
         await send_to_user(row["user_id"], digest_message(row["overdue"], row["today"]))
 
-    return {"due_users": len(by_user), "digests": len(digests.data or [])}
+    assigned = await asyncio.to_thread(db.rpc("claim_new_assignments", {}).execute)
+    for row in assigned.data or []:
+        await send_to_user(
+            row["user_id"],
+            assignment_message(row["lead_count"], row["lead_id"], row.get("shop_name")),
+        )
+
+    return {
+        "due_users": len(by_user),
+        "digests": len(digests.data or []),
+        "assigned_users": len(assigned.data or []),
+    }
 
 
 async def reminder_worker() -> None:

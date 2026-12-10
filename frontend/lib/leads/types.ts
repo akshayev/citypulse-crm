@@ -40,11 +40,16 @@ export interface Lead {
   closed_at: string | null;
   /** Set by search_leads. */
   owner?: "you" | "teammate" | "unassigned";
+  /** Set by search_leads: the owner's name, when they have one. */
+  owner_name?: string | null;
+  assigned_at?: string | null;
+  assigned_via?: "auto" | "admin" | "claim" | null;
   cleaned_shops: LeadShop | null;
 }
 
 export type DueFilter = "" | "overdue" | "today" | "week" | "none";
-export type OwnerFilter = "any" | "me" | "unassigned";
+/** any | me | unassigned, or a teammate's id (admins). */
+export type OwnerFilter = "any" | "me" | "unassigned" | (string & {});
 export type SortMode = "newest" | "oldest" | "hottest" | "follow_up" | "last_contacted";
 
 export interface LeadFilters {
