@@ -11,7 +11,6 @@ worker (and the rest of the event loop) is never blocked.
 """
 
 import asyncio
-import math
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 from backend.database.supabase_client import get_supabase_client
@@ -50,8 +49,22 @@ async def push_to_dlq(
     return task_id
 
 
+async def claim_due_tasks(limit: int = 10) -> list:
+    """Take the DLQ tasks that are due, each for this worker only.
+
+    claim_dlq_tasks marks them 'retrying' with a 15-minute lease in the same
+    statement, so two workers never run one task, and a task a crashed worker
+    was holding is picked up again once its lease runs out.
+    """
+    db = get_supabase_client()
+    result = await asyncio.to_thread(
+        db.rpc("claim_dlq_tasks", {"p_limit": limit}).execute
+    )
+    return result.data or []
+
+
 async def get_pending_retries() -> list:
-    """Get all DLQ tasks that are due for retry."""
+    """Get all DLQ tasks that are due for retry (read-only; status page use)."""
     db = get_supabase_client()
     now = datetime.now(timezone.utc).isoformat()
 
@@ -99,56 +112,22 @@ async def mark_failed_terminal(task_id: str, error_message: str) -> None:
     )
 
 
-async def mark_failed_retry(task_id: str, error_message: str) -> None:
+async def mark_failed_retry(task_id: str, error_message: str) -> str | None:
     """
-    Mark a retry as failed and schedule the next retry with exponential backoff.
-    If max retries exceeded, mark as permanently failed.
+    Book a failed retry: count it and schedule the next try with exponential
+    backoff (60s, 120s, 240s, ...), or mark it permanently failed at
+    max_retries. One statement (dlq_fail_retry), so concurrent updates can't
+    lose a count. Returns the new status.
     """
     db = get_supabase_client()
-
-    # Get current retry count
     result = await asyncio.to_thread(
-        db.table("dlq_tasks")
-        .select("retry_count, max_retries")
-        .eq("task_id", task_id)
-        .execute
+        db.rpc(
+            "dlq_fail_retry", {"p_task": task_id, "p_error": error_message[:2000]}
+        ).execute
     )
-
-    if not result.data:
-        return
-
-    task = result.data[0]
-    new_count = task["retry_count"] + 1
-
-    if new_count >= task["max_retries"]:
-        # Permanently failed — no more retries
-        await asyncio.to_thread(
-            db.table("dlq_tasks")
-            .update(
-                {
-                    "status": "failed",
-                    "retry_count": new_count,
-                    "error_message": error_message,
-                }
-            )
-            .eq("task_id", task_id)
-            .execute
-        )
-    else:
-        # Exponential backoff: 30s, 60s, 120s, 240s, 480s...
-        delay_seconds = 30 * math.pow(2, new_count)
-        next_retry = datetime.now(timezone.utc) + timedelta(seconds=delay_seconds)
-
-        await asyncio.to_thread(
-            db.table("dlq_tasks")
-            .update(
-                {
-                    "status": "pending",
-                    "retry_count": new_count,
-                    "next_retry_at": next_retry.isoformat(),
-                    "error_message": error_message,
-                }
-            )
-            .eq("task_id", task_id)
-            .execute
-        )
+    data = result.data
+    if isinstance(data, list):
+        data = data[0] if data else None
+        if isinstance(data, dict):
+            data = next(iter(data.values()), None)
+    return data

@@ -14,13 +14,6 @@ import asyncio
 import math
 import shutil
 from serpapi import GoogleSearch
-from selenium import webdriver
-from selenium.webdriver.chrome.options import Options
-from selenium.webdriver.chrome.service import Service
-from webdriver_manager.chrome import ChromeDriverManager
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
 
 from backend.config import settings
 from backend.database.supabase_client import get_supabase_client
@@ -318,19 +311,28 @@ async def scrape_google_maps(
         logger.info(f"Starting SerpApi scrape: '{query}' (target {target} new)")
         flags = await _collect_new(state)
     except SerpApiUnavailable as e:
-        logger.error(f"SerpApi unavailable ({e}). Falling back to Selenium...")
         source = "selenium_fallback"
         flags = {"exhausted": False, "budget_exhausted": False, "page_limit": False}
         try:
+            if not settings.enable_selenium_fallback:
+                # B18: no Chrome in the Docker image, so don't pretend.
+                raise RuntimeError("fallback scraper is off")
+            logger.error(f"SerpApi unavailable ({e}). Falling back to Selenium...")
             selenium_results = await scrape_google_maps_selenium(city, niche)
             items = selenium_results["raw_data"]["local_results"]
             await state.process(items)
             state.pages.append({"query": query, "source": source, "count": len(items)})
         except Exception as se:
-            error_msg = (
-                f"Scraping failed (both SerpApi and Selenium) for "
-                f"'{city}/{niche}': SerpApi: {e}; Selenium: {se}"
-            )
+            if settings.enable_selenium_fallback:
+                error_msg = (
+                    f"Scraping failed (both SerpApi and Selenium) for "
+                    f"'{city}/{niche}': SerpApi: {e}; Selenium: {se}"
+                )
+            else:
+                error_msg = (
+                    f"Scraping failed for '{city}/{niche}': SerpApi is unavailable "
+                    f"({e}); the fallback scraper is off."
+                )
             logger.error(error_msg)
             if push_to_dlq_on_error:
                 await push_to_dlq(
@@ -435,6 +437,16 @@ async def scrape_google_maps_selenium(city: str, niche: str) -> dict:
     ):
         # Render's web runtime has no Chrome (B18): fail fast with a clear reason.
         raise RuntimeError("Selenium fallback unavailable (no Chrome on this server)")
+
+    # Imported here so the app (and its Docker image) never needs Selenium
+    # unless the fallback is switched on.
+    from selenium import webdriver
+    from selenium.webdriver.chrome.options import Options
+    from selenium.webdriver.chrome.service import Service
+    from selenium.webdriver.common.by import By
+    from selenium.webdriver.support import expected_conditions as EC
+    from selenium.webdriver.support.ui import WebDriverWait
+    from webdriver_manager.chrome import ChromeDriverManager
 
     query = f"{niche} in {city}"
     url = f"https://www.google.com/maps/search/{query.replace(' ', '+')}"

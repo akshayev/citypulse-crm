@@ -11,16 +11,36 @@ from datetime import datetime, timezone
 from backend.database.supabase_client import get_supabase_client
 
 
-async def create_run(city: str, niche: str, target: int = 20) -> str | None:
-    """Create a 'queued' run row; returns its id (or None if it couldn't be created)."""
+async def create_run(
+    city: str,
+    niche: str,
+    target: int = 20,
+    *,
+    trigger: str = "manual",
+    schedule_id: str | None = None,
+    created_by: str | None = None,
+    status: str = "queued",
+    **fields,
+) -> str | None:
+    """Create a run row; returns its id (or None if it couldn't be created).
+
+    trigger: manual (Scrapes page), schedule (scheduler) or retry (DLQ).
+    created_by: the admin who started it, or who owns the schedule (B16).
+    """
     db = get_supabase_client()
-    result = await asyncio.to_thread(
-        db.table("pipeline_runs")
-        .insert(
-            {"city": city, "niche": niche, "status": "queued", "target_count": target}
-        )
-        .execute
-    )
+    row = {
+        "city": city,
+        "niche": niche,
+        "status": status,
+        "target_count": target,
+        "trigger": trigger,
+        **fields,
+    }
+    if schedule_id:
+        row["schedule_id"] = schedule_id
+    if created_by:
+        row["created_by"] = created_by
+    result = await asyncio.to_thread(db.table("pipeline_runs").insert(row).execute)
     if result.data:
         return result.data[0]["id"]
     return None

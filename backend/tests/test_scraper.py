@@ -37,3 +37,18 @@ def test_scrape_endpoint_success(mocker):
     assert response.status_code == 200
     assert response.json()["status"] == "accepted"
     assert response.json()["run_id"] == "test-run-id"
+
+
+def test_scrape_endpoint_records_who_started_it(mocker):
+    mocker.patch("backend.main.check_and_increment_scraper_quota", return_value=True)
+    create = mocker.patch("backend.main.create_run", return_value="run-b16")
+    pipeline = mocker.patch("backend.main._run_full_pipeline", return_value=True)
+    admin = "817e2d16-97c2-4213-bc57-9835041517c0"
+    response = client.post(
+        "/api/scrape",
+        json={"city": "Kochi", "niche": "salons", "requested_by": admin},
+        headers={"x-api-key": "dev-secret-key-123"},
+    )
+    assert response.status_code == 200
+    assert create.call_args.kwargs["created_by"] == admin
+    assert pipeline.call_args.kwargs["created_by"] == admin

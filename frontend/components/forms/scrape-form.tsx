@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -13,6 +13,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { describeProgress, useCitySuggestions, useScrapeProgress } from "@/lib/scrapes/schedules";
 
 /**
  * Scraper Trigger Form — Zod-validated admin form
@@ -87,6 +88,19 @@ export function ScrapeForm() {
   const searchesLeft =
     searchLimit != null ? Math.max(0, searchLimit - (usage?.serpapi_month_used ?? 0)) : null;
   const target = Number(useWatch({ control, name: "target" }) || 20);
+  const cityValue = useWatch({ control, name: "city" }) || "";
+  const nicheValue = useWatch({ control, name: "niche" }) || "";
+  // Known cities, so the same place isn't typed three ways; and how much of
+  // this city + niche is still unsearched.
+  const { data: cities = [] } = useCitySuggestions(scrapeModalOpen);
+  const [debouncedCity, setDebouncedCity] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedCity(cityValue), 400);
+    return () => clearTimeout(t);
+  }, [cityValue]);
+  const { data: progress } = useScrapeProgress(debouncedCity, nicheValue, scrapeModalOpen);
+  const progressLine =
+    debouncedCity.trim() && nicheValue ? describeProgress(progress, debouncedCity, nicheValue) : null;
   const noSearchesLeft = searchesLeft === 0;
 
   const handleClose = useCallback(() => {
@@ -147,7 +161,21 @@ export function ScrapeForm() {
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="scrape-city">City</Label>
-            <Input id="scrape-city" type="text" placeholder="e.g. Kochi, Mumbai, Bangalore" {...register("city")} />
+            <Input
+              id="scrape-city"
+              type="text"
+              list="scrape-city-options"
+              autoComplete="off"
+              placeholder="e.g. Kochi, Mumbai, Bangalore"
+              {...register("city")}
+            />
+            <datalist id="scrape-city-options">
+              {cities.map((c) => (
+                <option key={c.city} value={c.city}>
+                  {c.leads ? `${c.leads} leads` : undefined}
+                </option>
+              ))}
+            </datalist>
             {errors.city && <p className="text-xs text-destructive">{errors.city.message}</p>}
           </div>
 
@@ -162,6 +190,11 @@ export function ScrapeForm() {
               ))}
             </select>
             {errors.niche && <p className="text-xs text-destructive">{errors.niche.message}</p>}
+            {progressLine && (
+              <p className="text-xs text-muted-foreground" data-testid="scrape-progress-line" aria-live="polite">
+                {progressLine}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">

@@ -47,7 +47,7 @@ CityPulse CRM is a **data-engineering portfolio project** that demonstrates a co
 - 🤖 **AI Lead Scoring** — Gemini 2.5 Flash primary + Groq Llama-3.3-70B free fallback
 - 💀 **Dead Letter Queue** — Failed tasks auto-retry with exponential backoff (30s → 480s, max 5 retries)
 - 💰 **FinOps Quotas** — Atomic Postgres RPCs cap daily Gemini calls and scraper runs
-- 🔄 **Provider Fallbacks** — Gemini → Groq on LLM errors; SerpApi → Selenium on scraper failure
+- 🔄 **Provider Fallbacks** — Gemini → Groq on LLM errors; optional SerpApi → Selenium fallback (`ENABLE_SELENIUM_FALLBACK`, off by default: the Docker image has no Chrome)
 - 📊 **Pipeline Observability** — Per-run metrics, LLM token/cost tracking, `/api/metrics` endpoint
 
 ### CRM & Product
@@ -66,6 +66,7 @@ CityPulse CRM is a **data-engineering portfolio project** that demonstrates a co
 - 📝 **Activity Timeline** — Per-lead notes and activity history
 - 🔍 **Saved Filters & Search** — Persistent filter presets across sessions
 - 📤 **CSV Export** — Export the current view (up to 5,000 leads)
+- 🗓️ **Scheduled scrapes** — Admins pick a city, niche, days and a time (India time) and new businesses come in by themselves. Runs skip when the month's searches run low (the last 20% stay for manual scrapes) and admins get a notification for each run. The scrape form suggests known cities and says how much of a city is left to search
 - 📈 **Sales analytics** — Deals won, revenue (₹), win rate, average deal and days to close for any date range, each compared with the period before; how far leads get, win rate by heat score, why deals are lost, top cities and niches, and each rep's calls, WhatsApp messages, visits and check-ins. Reps see their own numbers; admins see everyone or one person, plus a team leaderboard they can choose to share with reps. Scraping costs and pipeline health are on the admin Scrapes page
 - 🛡️ **DNC Registry** — Do-Not-Contact compliance management in Settings
 
@@ -384,6 +385,9 @@ All endpoints (except health) require `X-API-Key` header authentication.
 | `LOG_JSON` | — | Enable structured JSON logging (default: `false`) |
 | `CORS_ORIGINS` | — | Allowed origins (default: `http://localhost:3000`) |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | — | Web push keys for reminders (off if unset) |
+| `SCHEDULE_BUDGET_RESERVE` | — | Share of the monthly SerpApi searches kept back from scheduled scrapes (default: `0.2`) |
+| `SCHEDULE_INTERVAL_SECONDS` | — | How often the scheduler looks for due schedules (default: `60`) |
+| `ENABLE_SELENIUM_FALLBACK` | — | Try headless Chrome when SerpApi is down (default: `false`; needs Chrome on the host) |
 | `SITE_URL` | — | Web app address used in invite links (default: `https://citypulse-crm.vercel.app`) |
 | `HOST` | — | Bind host (default: `0.0.0.0`) |
 | `PORT` | — | Bind port (default: `8000`) |
@@ -632,7 +636,7 @@ See [`AUDIT_REPORT.md`](AUDIT_REPORT.md) for the full production-readiness audit
 ## ⚠️ Known Limitations
 
 - Orchestration is in-process (no scheduler/backfill) — planned for future
-- Selenium fallback is best-effort and won't run on serverless hosts; SerpApi is the supported scraper
+- The Selenium fallback is off by default (`ENABLE_SELENIUM_FALLBACK`) and won't run on hosts without Chrome; SerpApi is the supported scraper
 - No frontend tests yet; backend has 11 test files covering contracts, finops, DLQ, rate limits, health probes, and more
 - Rate limiting is in-memory/per-process (no distributed store) — sufficient for single-tenant/showcase
 - Schema changes ship as incremental migrations applied via `scripts/run_migrations.py`; the canonical `project-docs/schema.sql` is the from-scratch reference

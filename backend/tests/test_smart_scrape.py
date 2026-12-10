@@ -257,6 +257,7 @@ def test_empty_serpapi_result_does_not_use_selenium(mocker):
 
 def test_serpapi_failure_on_first_page_falls_back_to_selenium(mocker):
     w = FakeWorld().install(mocker)
+    mocker.patch.object(sc.settings, "enable_selenium_fallback", True)
 
     async def boom(query, start):
         raise RuntimeError("SerpApi error: Invalid API key")
@@ -552,3 +553,58 @@ def test_dlq_scrape_retry_runs_whole_pipeline(mocker):
     clean.assert_awaited_once()
     score.assert_awaited_once()
     assert main.update_run.await_args_list[-1].kwargs["status"] == "done"
+
+
+def test_fallback_off_goes_to_dlq_without_selenium(mocker):
+    """B18: with the fallback off (the default), an outage never tries Chrome."""
+    FakeWorld().install(mocker)
+    mocker.patch.object(sc.settings, "enable_selenium_fallback", False)
+
+    async def boom(query, start):
+        raise RuntimeError("SerpApi error: Invalid API key")
+
+    mocker.patch.object(sc, "_fetch_page", boom)
+    sel = mocker.patch.object(sc, "scrape_google_maps_selenium")
+    dlq = mocker.patch.object(sc, "push_to_dlq", AsyncMock())
+    res = _run(target=20)
+    sel.assert_not_called()
+    assert res["status"] == "error"
+    assert "fallback scraper is off" in res["error"]
+    dlq.assert_awaited_once()
+
+
+def test_scraper_module_does_not_import_selenium():
+    # Selenium is imported inside the fallback only, so the app loads without it.
+    assert not hasattr(sc, "webdriver")
+
+
+def test_dlq_clean_retry_continues_to_scoring(mocker):
+    """B3: a successful clean retry scores the leads and finishes the run."""
+    mocker.patch.object(main, "update_run", AsyncMock())
+    clean = mocker.patch.object(
+        main,
+        "clean_raw_scrape",
+        AsyncMock(return_value={"status": "success", "cleaned": 5}),
+    )
+    score = mocker.patch.object(
+        main, "score_batch_from_scrape", AsyncMock(return_value={"scored": 5})
+    )
+    res = asyncio.run(main._retry_clean_pipeline({"scrape_id": "s1", "run_id": "r1"}))
+    assert res["status"] == "success"
+    assert clean.await_args.kwargs["run_id"] == "r1"
+    score.assert_awaited_once_with(scrape_id="s1")
+    last = main.update_run.await_args_list[-1]
+    assert last.args[0] == "r1" and last.kwargs["status"] == "done"
+
+
+def test_dlq_clean_retry_failure_stops(mocker):
+    mocker.patch.object(main, "update_run", AsyncMock())
+    mocker.patch.object(
+        main,
+        "clean_raw_scrape",
+        AsyncMock(return_value={"status": "error", "error": "still broken"}),
+    )
+    score = mocker.patch.object(main, "score_batch_from_scrape", AsyncMock())
+    res = asyncio.run(main._retry_clean_pipeline({"scrape_id": "s1"}))
+    assert res["status"] == "error"
+    score.assert_not_awaited()

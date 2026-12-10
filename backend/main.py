@@ -37,8 +37,7 @@ from backend.database.finops import (
     get_daily_usage,
 )
 from backend.database.dlq import (
-    get_pending_retries,
-    mark_retrying,
+    claim_due_tasks,
     mark_resolved,
     mark_failed_retry,
     mark_failed_terminal,
@@ -47,6 +46,7 @@ from backend.database.runs import create_run, update_run, _now
 from backend.database.metrics import get_pipeline_metrics, get_dlq_status
 from backend.notifications.push import push_enabled, reminder_worker, send_to_user
 from backend import users
+from backend import scheduler
 from fastapi import Header, Depends
 
 # Configure logging
@@ -107,7 +107,9 @@ async def dlq_retry_worker():
         # staleness window — not merely because an iteration takes a while.
         _dlq_last_beat = time.monotonic()
         try:
-            pending = await get_pending_retries()
+            # claim_dlq_tasks marks each task 'retrying' with a lease in the same
+            # statement, so no task is run by two workers at once.
+            pending = await claim_due_tasks()
             for task in pending:
                 _dlq_last_beat = time.monotonic()
                 task_id = task["task_id"]
@@ -117,7 +119,6 @@ async def dlq_retry_worker():
                 logger.info(
                     f"DLQ retry: {task_type} (task_id: {task_id}, attempt: {task['retry_count'] + 1})"
                 )
-                await mark_retrying(task_id)
 
                 try:
                     # Retries must NOT re-enqueue: pass push_to_dlq_on_error=False
@@ -126,9 +127,7 @@ async def dlq_retry_worker():
                     if task_type == "scrape":
                         result = await _retry_scrape_pipeline(payload)
                     elif task_type == "clean":
-                        result = await clean_raw_scrape(
-                            payload["scrape_id"], push_to_dlq_on_error=False
-                        )
+                        result = await _retry_clean_pipeline(payload)
                     elif task_type == "score":
                         result = await score_single_lead(
                             payload["place_id"], push_to_dlq_on_error=False
@@ -179,8 +178,13 @@ async def _retry_scrape_pipeline(payload: dict) -> dict:
     """
     city, niche = payload["city"], payload["niche"]
     target = int(payload.get("target") or 20)
+    created_by = payload.get("created_by")
     scrape = await scrape_google_maps(
-        city=city, niche=niche, target=target, push_to_dlq_on_error=False
+        city=city,
+        niche=niche,
+        created_by=created_by,
+        target=target,
+        push_to_dlq_on_error=False,
     )
     status = scrape.get("status")
     if status == "no_new":
@@ -188,7 +192,9 @@ async def _retry_scrape_pipeline(payload: dict) -> dict:
     if status != "success":
         return scrape
 
-    run_id = await create_run(city, niche, target)
+    run_id = await create_run(
+        city, niche, target, trigger="retry", created_by=created_by
+    )
     report = {k: scrape[k] for k in _REPORT_FIELDS if k in scrape}
     await update_run(
         run_id,
@@ -227,6 +233,40 @@ async def _retry_scrape_pipeline(payload: dict) -> dict:
     return {"status": "success"}
 
 
+async def _retry_clean_pipeline(payload: dict) -> dict:
+    """DLQ retry of a failed clean step that carries the run on to scoring.
+
+    Before, a successful clean retry stopped at Silver: the businesses were
+    cleaned but never scored, and the run stayed 'failed' (rest of B3).
+    """
+    run_id = payload.get("run_id")
+    clean = await clean_raw_scrape(
+        payload["scrape_id"], run_id=run_id, push_to_dlq_on_error=False
+    )
+    if clean.get("status") != "success":
+        return clean
+    await update_run(
+        run_id,
+        silver_count=clean.get("cleaned", 0),
+        blocked_count=clean.get("blocked", 0),
+        dq_failed=clean.get("dq_failed", 0),
+        status="gold",
+        error=None,
+        message="Recovered by automatic retry.",
+    )
+    score = await score_batch_from_scrape(scrape_id=payload["scrape_id"])
+    await update_run(
+        run_id,
+        gold_count=score.get("scored", 0),
+        gemini_calls=score.get("gemini_calls", 0),
+        groq_calls=score.get("groq_calls", 0),
+        llm_cost_usd=score.get("llm_cost_usd", 0),
+        status="done",
+        finished_at=_now(),
+    )
+    return {"status": "success"}
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """App lifespan — starts the DLQ retry worker."""
@@ -240,10 +280,13 @@ async def lifespan(app: FastAPI):
     _dlq_last_beat = time.monotonic()
     task = asyncio.create_task(dlq_retry_worker())
     reminders = asyncio.create_task(reminder_worker())
-    logger.info("🚀 CityPulse Backend started. DLQ worker running.")
+    scheduler.last_beat = time.monotonic()
+    schedules = asyncio.create_task(scheduler.scheduler_worker(_run_full_pipeline))
+    logger.info("🚀 CityPulse Backend started. DLQ worker and scheduler running.")
     yield
     task.cancel()
     reminders.cancel()
+    schedules.cancel()
     # Graceful shutdown: mark any in-flight runs as interrupted so the UI does
     # not show them stuck forever (best-effort).
     for rid in list(_active_runs):
@@ -354,6 +397,8 @@ class ScrapeRequest(BaseModel):
     target: Literal[10, 20, 40, 60] = Field(
         20, description="How many NEW businesses this run should bring"
     )
+    # Set by the Next.js proxy from the signed-in admin it verified (B16).
+    requested_by: uuid.UUID | None = None
 
 
 class DuplicateReviewRequest(BaseModel):
@@ -407,7 +452,7 @@ async def readiness_check():
     Checks DB reachability and that the DLQ worker has beaten recently. Returns
     503 (so orchestrators stop routing traffic) when any check fails.
     """
-    checks = {"db": False, "dlq_worker": False}
+    checks = {"db": False, "dlq_worker": False, "scheduler": False}
 
     try:
         await _db_ping()
@@ -418,6 +463,15 @@ async def readiness_check():
     if _dlq_last_beat is not None:
         age = time.monotonic() - _dlq_last_beat
         checks["dlq_worker"] = age < settings.dlq_heartbeat_max_age_seconds
+
+    # The scheduler beats every loop; while it runs a scheduled pipeline (up to
+    # the pipeline's own timeouts, about 25 minutes) the beat pauses.
+    if scheduler.last_beat is not None:
+        age = time.monotonic() - scheduler.last_beat
+        checks["scheduler"] = age < max(
+            settings.dlq_heartbeat_max_age_seconds,
+            _SCRAPE_TIMEOUT + _CLEAN_TIMEOUT + _SCORE_TIMEOUT + 120,
+        )
 
     ready = all(checks.values())
     return JSONResponse(
@@ -464,13 +518,17 @@ async def trigger_scrape(
 
     # Create a run row so the UI can show live job status, then launch the
     # pipeline in the background.
-    run_id = await create_run(body.city, body.niche.value, body.target)
+    created_by = str(body.requested_by) if body.requested_by else None
+    run_id = await create_run(
+        body.city, body.niche.value, body.target, created_by=created_by
+    )
     background_tasks.add_task(
         _run_full_pipeline,
         city=body.city,
         niche=body.niche.value,
         run_id=run_id,
         target=body.target,
+        created_by=created_by,
     )
 
     return ScrapeResponse(
@@ -522,7 +580,11 @@ def _run_message(result: dict, city: str, niche: str) -> str | None:
 
 
 async def _run_full_pipeline(
-    city: str, niche: str, run_id: str | None = None, target: int = 20
+    city: str,
+    niche: str,
+    run_id: str | None = None,
+    target: int = 20,
+    created_by: str | None = None,
 ):
     """
     Execute the full Medallion pipeline, updating the run row at each stage:
@@ -540,7 +602,13 @@ async def _run_full_pipeline(
         # Step 1: Bronze — Scrape
         await update_run(run_id, status="bronze")
         scrape_result = await asyncio.wait_for(
-            scrape_google_maps(city=city, niche=niche, target=target, run_id=run_id),
+            scrape_google_maps(
+                city=city,
+                niche=niche,
+                created_by=created_by,
+                target=target,
+                run_id=run_id,
+            ),
             timeout=_SCRAPE_TIMEOUT,
         )
         report = {k: scrape_result[k] for k in _REPORT_FIELDS if k in scrape_result}

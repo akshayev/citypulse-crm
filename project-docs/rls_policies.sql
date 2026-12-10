@@ -442,3 +442,22 @@ CREATE POLICY team_settings_select ON team_settings
 REVOKE ALL ON team_settings FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON team_settings TO authenticated;
 GRANT ALL ON team_settings TO service_role;
+
+
+-- ===========================================================================
+-- Phase 8: scheduled scrapes (admins only). claim_due_schedules, claim_dlq_tasks
+-- and dlq_fail_retry are service_role only; scrape_city_suggestions and
+-- scrape_progress check is_admin() inside.
+-- ===========================================================================
+ALTER TABLE scrape_schedules ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS scrape_schedules_admin ON scrape_schedules;
+CREATE POLICY scrape_schedules_admin ON scrape_schedules
+    FOR ALL TO authenticated
+    USING ((SELECT is_admin()))
+    WITH CHECK ((SELECT is_admin()));
+
+REVOKE ALL ON scrape_schedules FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, DELETE ON scrape_schedules TO authenticated;
+-- Admins edit what the schedule is; the run bookkeeping is the backend's.
+GRANT UPDATE (city, niche, target, days, run_at, enabled) ON scrape_schedules TO authenticated;
+GRANT ALL ON scrape_schedules TO service_role;

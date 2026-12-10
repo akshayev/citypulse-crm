@@ -228,7 +228,8 @@ async def clean_raw_scrape(
         if push_to_dlq_on_error:
             await push_to_dlq(
                 task_type="clean",
-                payload={"scrape_id": scrape_id},
+                # run_id lets the retry carry the same run on to scoring (B3).
+                payload={"scrape_id": scrape_id, "run_id": run_id},
                 error_message=error_msg,
             )
 

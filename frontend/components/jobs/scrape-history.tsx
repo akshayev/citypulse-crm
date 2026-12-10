@@ -4,7 +4,7 @@ import { useState } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CheckCircle2, RotateCw, XCircle } from "lucide-react";
+import { CalendarClock, CheckCircle2, MinusCircle, RotateCw, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -12,13 +12,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { type PipelineRun, STAGE, runReportParts } from "@/lib/pipeline";
 import { useKanbanStore } from "@/store/kanban-store";
+import { useTeamOptions } from "@/lib/team/data";
 import { usePipelineRuns } from "./use-pipeline-runs";
 
 const PAGE = 20;
 
 /** Admin list of scrape runs with the Phase 1 run report and a re-run action. */
-export function ScrapeHistory() {
+export function ScrapeHistory({ meId }: { meId?: string } = {}) {
   const queryClient = useQueryClient();
+  const names = new Map(useTeamOptions(meId, true).map((o) => [o.id, o.isMe ? "you" : o.label]));
   const setActiveRunId = useKanbanStore((s) => s.setActiveRunId);
   const [limit, setLimit] = useState(PAGE);
   const { data: runs = [], isLoading, isError, refetch } = usePipelineRuns(limit);
@@ -84,15 +86,30 @@ export function ScrapeHistory() {
                       <Spinner className="size-4 shrink-0" />
                     ) : run.status === "done" ? (
                       <CheckCircle2 className="size-4 shrink-0 text-success" />
+                    ) : run.status === "skipped" ? (
+                      <MinusCircle className="size-4 shrink-0 text-muted-foreground" />
                     ) : (
                       <XCircle className="size-4 shrink-0 text-destructive" />
                     )}
                     <span className="truncate text-sm font-medium capitalize">
                       {run.niche || "—"} in {run.city || "—"}
                     </span>
-                    <Badge variant={run.status === "failed" ? "destructive" : "secondary"} className="font-normal">
+                    <Badge
+                      variant={run.status === "failed" ? "destructive" : run.status === "skipped" ? "outline" : "secondary"}
+                      className="font-normal"
+                    >
                       {stage.label.replace("…", "")}
                     </Badge>
+                    {run.trigger === "schedule" && (
+                      <Badge variant="outline" className="gap-1 font-normal" data-testid="run-scheduled">
+                        <CalendarClock className="size-3" aria-hidden /> Scheduled
+                      </Badge>
+                    )}
+                    {run.trigger === "retry" && (
+                      <Badge variant="outline" className="font-normal">
+                        Automatic retry
+                      </Badge>
+                    )}
                   </div>
                   {run.status === "done" && (
                     <p className="mt-1 text-xs text-muted-foreground" data-testid="run-report">
@@ -100,13 +117,23 @@ export function ScrapeHistory() {
                       {run.areas_used && run.areas_used.length > 0 && <> · areas: {run.areas_used.join(", ")}</>}
                     </p>
                   )}
-                  {run.message && <p className="mt-0.5 text-xs text-warning">{run.message}</p>}
+                  {run.message && (
+                    <p
+                      className={`mt-0.5 text-xs ${run.status === "skipped" ? "text-muted-foreground" : "text-warning"}`}
+                      data-testid={run.status === "skipped" ? "run-skip-reason" : undefined}
+                    >
+                      {run.message}
+                    </p>
+                  )}
                   {run.status === "failed" && run.error && (
                     <p className="mt-0.5 line-clamp-2 text-xs text-destructive">{run.error}</p>
                   )}
                 </div>
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span>{formatDistanceToNow(new Date(run.started_at), { addSuffix: true })}</span>
+                  <span>
+                    {formatDistanceToNow(new Date(run.started_at), { addSuffix: true })}
+                    {run.created_by && names.get(run.created_by) && <> · by {names.get(run.created_by)}</>}
+                  </span>
                   {!stage.active && run.city && run.niche && (
                     <Button
                       variant="ghost"

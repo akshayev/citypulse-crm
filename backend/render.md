@@ -16,3 +16,6 @@
 # APP_ENV=production (REQUIRED: enables the insecure-key startup guard)
 # BACKEND_API_KEY (shared secret used by frontend server proxy)
 # CORS_ORIGINS (set to your Vercel frontend URL)
+# Optional (Phase 8):
+# SCHEDULE_BUDGET_RESERVE=0.2 (share of monthly searches scheduled scrapes leave alone)
+# ENABLE_SELENIUM_FALLBACK=false (leave off: this image has no Chrome)

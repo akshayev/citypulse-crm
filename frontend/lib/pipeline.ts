@@ -6,7 +6,11 @@ export type RunStatus =
   | "silver"
   | "gold"
   | "done"
-  | "failed";
+  | "failed"
+  // A scheduled run that didn't start (budget reserve, daily limit, backend asleep).
+  | "skipped";
+
+export type RunTrigger = "manual" | "schedule" | "retry";
 
 export interface PipelineRun {
   id: string;
@@ -30,6 +34,10 @@ export interface PipelineRun {
   areas_used?: string[] | null;
   exhausted?: boolean | null;
   message?: string | null;
+  // Phase 8: what started the run, and who.
+  trigger?: RunTrigger | null;
+  schedule_id?: string | null;
+  created_by?: string | null;
   started_at: string;
   finished_at: string | null;
 }
@@ -44,6 +52,7 @@ export const STAGE: Record<
   gold: { label: "Scoring…", cls: "text-warning", active: true, pct: 85 },
   done: { label: "Done", cls: "text-success", active: false, pct: 100 },
   failed: { label: "Failed", cls: "text-danger", active: false, pct: 100 },
+  skipped: { label: "Skipped", cls: "text-muted-foreground", active: false, pct: 100 },
 };
 
 /** Ordered steps for the progress stepper (Bronze → Silver → Gold → Done). */
@@ -62,6 +71,7 @@ export const STAGE_INDEX: Record<RunStatus, number> = {
   gold: 3,
   done: 4,
   failed: -1,
+  skipped: -1,
 };
 
 /**

@@ -10,7 +10,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ScrapeHistory } from "@/components/jobs/scrape-history";
 import { DuplicatesReview } from "@/components/leads/duplicates-review";
 import { SystemHealth } from "@/components/jobs/system-health";
+import { ScheduledScrapes } from "@/components/jobs/schedules";
 import { useRole } from "@/lib/hooks/use-role";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
 interface Usage {
   serpapi_month_used?: number;
@@ -21,6 +23,7 @@ interface Usage {
 export default function ScrapesPage() {
   const router = useRouter();
   const { isAdmin, loading } = useRole();
+  const { user: me } = useCurrentUser();
 
   // Reps have no business here (data is protected server-side too).
   useEffect(() => {
@@ -73,7 +76,8 @@ export default function ScrapesPage() {
         <p className="text-xs text-muted-foreground">Resets on the 1st of each month.</p>
       </Card>
 
-      <ScrapeHistory />
+      <ScheduledScrapes meId={me?.id} />
+      <ScrapeHistory meId={me?.id} />
       <DuplicatesReview />
       <SystemHealth />
     </div>

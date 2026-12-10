@@ -105,6 +105,58 @@ def assignment_message(count: int, lead_id: str, shop_name: str | None) -> dict:
     }
 
 
+def schedule_message(
+    outcome: str,
+    city: str,
+    niche: str,
+    *,
+    new_count: int = 0,
+    detail: str | None = None,
+    schedule_id: str | None = None,
+) -> dict:
+    """Admin notification for a scheduled scrape (Phase 8).
+
+    outcome: done | failed | skipped.
+    """
+    where = f"{niche} in {city}"
+    if outcome == "done":
+        title = (
+            f"Scheduled scrape: {new_count} new {where}"
+            if new_count
+            else f"Scheduled scrape: nothing new for {where}"
+        )
+        body = detail or "Open Scrapes to see the run."
+    elif outcome == "skipped":
+        title = "Scheduled scrape skipped"
+        body = f"{where}. {detail}" if detail else where
+    else:
+        title = "Scheduled scrape failed"
+        body = f"{where}: {detail}" if detail else where
+    return {
+        "title": title,
+        "body": body[:240],
+        "url": "/dashboard/scrapes",
+        "tag": f"schedule-{schedule_id}" if schedule_id else "schedule",
+    }
+
+
+async def notify_admins(payload: dict) -> int:
+    """Send to every active admin's devices. No push keys = nothing sent."""
+    if not push_enabled():
+        return 0
+    db = get_supabase_client()
+    admins = await asyncio.to_thread(
+        db.table("profiles").select("id").eq("role", "admin").eq("active", True).execute
+    )
+    sent = 0
+    for row in admins.data or []:
+        try:
+            sent += await send_to_user(row["id"], payload)
+        except Exception as e:  # noqa: BLE001 — a notification must never break a run
+            logger.warning(f"push: admin notification failed: {e}")
+    return sent
+
+
 def _send_one(sub: dict, payload: dict) -> None:
     webpush(
         subscription_info={

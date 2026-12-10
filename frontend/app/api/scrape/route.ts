@@ -19,7 +19,13 @@ export async function POST(request: Request) {
   }
 
   try {
-    const payload = await request.json();
+    const body = await request.json();
+    // Who started the run (B16). Always the verified admin: whatever the
+    // client sent in requested_by is overwritten.
+    const payload =
+      body && typeof body === "object" && !Array.isArray(body)
+        ? { ...body, requested_by: user.id }
+        : body;
     const upstream = await fetch(`${BACKEND_URL}/api/scrape`, {
       method: "POST",
       headers: {

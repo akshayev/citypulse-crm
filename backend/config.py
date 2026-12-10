@@ -69,6 +69,17 @@ class Settings(BaseSettings):
     vapid_subject: str = "https://citypulse-crm.vercel.app"
     reminder_interval_seconds: int = 60
 
+    # Scheduled scrapes (Phase 8). The scheduler checks for due schedules every
+    # SCHEDULE_INTERVAL_SECONDS. A scheduled run is skipped when fewer than
+    # SCHEDULE_BUDGET_RESERVE (a share of the monthly SerpApi cap) searches are
+    # left, so manual scrapes still work late in the month.
+    schedule_interval_seconds: int = 60
+    schedule_budget_reserve: float = 0.2
+
+    # The headless-Chrome fallback scraper (B18). The Docker image has no Chrome,
+    # so it is off unless a host that has Chrome turns it on.
+    enable_selenium_fallback: bool = False
+
     # Public address of the web app; invite links point here (Phase 5).
     site_url: str = "https://citypulse-crm.vercel.app"
 

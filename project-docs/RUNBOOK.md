@@ -217,7 +217,42 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
   `idx_lead_activity_actor_time`, `idx_lead_activity_type_time` and
   `idx_crm_leads_closed_at`.
 
-## 11. Team and assignment (Phase 5)
+## 11. Scheduled scrapes and retries (Phase 8)
+
+- **Where:** Scrapes → **Scheduled scrapes** (admins only). Each schedule is a
+  city, niche, size (10/20/40/60 new), weekdays and a time in India time. At
+  most 20. Each run continues the same cursor as a manual scrape, so it only
+  brings businesses new to the CRM; new leads are shared out by the usual
+  auto-assign rules.
+- **How it runs:** the backend's scheduler checks every minute
+  (`SCHEDULE_INTERVAL_SECONDS`). `claim_due_schedules()` takes due rows and moves
+  their `next_run_at` on in the same statement, so a schedule never runs twice,
+  even with two backend instances. Keep-warm (GitHub Actions, every 10 min)
+  keeps Render awake; `/api/health/ready` has a `scheduler` check.
+- **When a run is skipped** (a `pipeline_runs` row with status `skipped`, the
+  reason in `message`, and a push to admins):
+  - the backend was asleep more than 6 hours past the time (it doesn't run late);
+  - fewer than `SCHEDULE_BUDGET_RESERVE` (20%) of the month's SerpApi searches
+    are left; with the default 250 that is 50, kept for manual scrapes;
+  - today's `MAX_SCRAPER_RUNS_PER_DAY` is used up.
+- **Notifications:** admins with notifications on get "Scheduled scrape: 14 new
+  salons in Kochi", or a failed/skipped notice. Without VAPID keys nothing is sent.
+- **Pause everything:** `update scrape_schedules set enabled = false;` (or turn
+  each off on the page). Turning one back on works out its next run from now.
+- **Who started a run:** `pipeline_runs.trigger` is `manual`, `schedule` or
+  `retry`; `created_by` is the admin who clicked (set by the Next.js proxy from
+  the signed-in user) or who made the schedule.
+- **Retry queue (DLQ):** `claim_dlq_tasks()` hands each due task to one worker
+  with a 15-minute lease (`dlq_tasks.locked_until`). If the backend dies mid-task,
+  the task is picked up again when the lease ends instead of staying
+  `retrying` forever. Failures back off 60 s, 120 s, 240 s … then `failed`
+  (`dlq_fail_retry()`). A retried **clean** step now carries the run on to
+  scoring and marks it done ("Recovered by automatic retry.").
+- **Fallback scraper:** `ENABLE_SELENIUM_FALLBACK` is off. The Docker image has
+  no Chrome, so a SerpApi outage goes straight to the retry queue with
+  "SerpApi is unavailable … the fallback scraper is off".
+
+## 12. Team and assignment (Phase 5)
 
 - **Inviting.** Team → Invite teammate. Supabase emails a one-time link
   (`/auth/confirm` → `/welcome`, where they choose a password). If the email
@@ -255,11 +290,12 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
   `update profiles set role = 'admin', active = true where email = '…';`
   and `update auth.users set banned_until = null where email = '…';`.
 
-## 12. Common incidents
+## 13. Common incidents
 
 | Symptom | First checks | Likely fix |
 |---------|--------------|-----------|
-| Readiness 503 | `/api/dlq/status` age; DB reachability | DB outage → wait/restore; stalled worker → restart container. |
+| Readiness 503 | `checks` in the response; `/api/dlq/status` age; DB reachability | DB outage → wait/restore; `dlq_worker` or `scheduler` false → restart the service (a scheduled run in progress pauses the scheduler beat for up to ~25 min, which is allowed). |
+| A schedule didn't run | Scrape history for a **Skipped** row and its reason; `select next_run_at, enabled from scrape_schedules` | Budget reserve / daily cap → wait for the reset or raise the cap; backend asleep → check keep-warm Actions; `next_run_at` null → the schedule is off. |
 | Scrapes never finish | Active Jobs panel stage; backend logs; `run` row `status` | Stage timeout/quota → check `/api/metrics`, SerpApi/Gemini quota; failed runs auto-marked. |
 | 429s on scrape/score | Expected under burst (global cap, see `config.py`) | Raise `SCRAPE_RATE_LIMIT` / `SCORE_RATE_LIMIT` if legitimately needed. |
 | Pitch generation fails | Sentry; Vercel function logs | Gemini quota → Groq fallback should engage; check `NEXT_PUBLIC_GEMINI_DAILY_LIMIT`. |
