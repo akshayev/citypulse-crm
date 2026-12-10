@@ -71,7 +71,7 @@ export default function AccountPage() {
     }
     setSavingPassword(true);
     const supabase = createClient();
-    const { error } = await supabase.auth.updateUser({ password });
+    const { error } = await supabase.auth.updateUser({ password, data: { password_set: true } });
     setSavingPassword(false);
     if (error) {
       toast.error(`Could not update password: ${error.message}`);

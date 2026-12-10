@@ -81,7 +81,7 @@ export default function ResetPasswordPage() {
     setServerError(null);
 
     const supabase = createClient();
-    const { error } = await supabase.auth.updateUser({ password: data.password });
+    const { error } = await supabase.auth.updateUser({ password: data.password, data: { password_set: true } });
 
     setIsLoading(false);
     if (error) {

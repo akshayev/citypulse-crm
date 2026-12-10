@@ -133,6 +133,14 @@ async def invite_member(
     return result
 
 
+def _has_joined(user) -> bool:
+    """Opening an invite link confirms the email before any password is chosen,
+    so an invited person has only joined once the app has recorded one."""
+    if not user.email_confirmed_at:
+        return False
+    return not user.invited_at or bool((user.user_metadata or {}).get("password_set"))
+
+
 async def invite_link(actor: str, user_id: str) -> dict:
     """A fresh invite link for someone who hasn't joined yet."""
     await assert_admin(actor)
@@ -141,20 +149,23 @@ async def invite_link(actor: str, user_id: str) -> dict:
         user = (await asyncio.to_thread(admin.get_user_by_id, user_id)).user
     except AuthApiError as e:
         raise HTTPException(status_code=404, detail="Teammate not found.") from e
-    if user.email_confirmed_at:
+    if _has_joined(user):
         raise HTTPException(
             status_code=409,
             detail="They have already joined. They can use “Forgot password” to sign in.",
         )
+    # Supabase won't "invite" a confirmed email again; a recovery link signs
+    # them in the same way, so they can finish on /welcome.
+    link_type = "recovery" if user.email_confirmed_at else "invite"
     gen = await asyncio.to_thread(
         admin.generate_link,
         {
-            "type": "invite",
+            "type": link_type,
             "email": user.email,
             "options": {"redirect_to": _redirect_to()},
         },
     )
-    return {"link": invite_url(gen.properties.hashed_token)}
+    return {"link": invite_url(gen.properties.hashed_token, link_type)}
 
 
 async def set_role(actor: str, user_id: str, role: str) -> dict:

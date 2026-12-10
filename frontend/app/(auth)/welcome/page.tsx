@@ -68,7 +68,7 @@ export default function WelcomePage() {
     setServerError(null);
     const { error } = await createClient().auth.updateUser({
       password: data.password,
-      data: { full_name: data.fullName.trim() },
+      data: { full_name: data.fullName.trim(), password_set: true },
     });
     setSaving(false);
     if (error) {

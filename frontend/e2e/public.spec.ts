@@ -14,3 +14,13 @@ test("the app needs a sign-in", async ({ page }) => {
     await page.waitForURL("**/login**");
   }
 });
+
+test("opening an invite link does not use it up", async ({ page }) => {
+  await page.goto("/auth/confirm?token_hash=not-a-real-token&type=invite&next=%2Fwelcome");
+  const join = page.getByRole("button", { name: "Join CityPulse" });
+  await expect(join).toBeVisible();
+  await expectAccessible(page);
+  // The token is only checked once the button is pressed.
+  await join.click();
+  await page.waitForURL("**/login?error=link");
+});

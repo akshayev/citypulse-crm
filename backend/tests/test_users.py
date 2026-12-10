@@ -16,7 +16,8 @@ NEW = "33333333-3333-3333-3333-333333333333"
 
 
 class FakeAdmin:
-    def __init__(self, invite_error=None, confirmed=False):
+    def __init__(self, invite_error=None, confirmed=False, password_set=False):
+        self.password_set = password_set
         self.calls = []
         self.invite_error = invite_error
         self.confirmed = confirmed
@@ -40,6 +41,8 @@ class FakeAdmin:
             user=SimpleNamespace(
                 id=uid,
                 email="asha@example.com",
+                invited_at="2026-12-09T00:00:00Z",
+                user_metadata=({"password_set": True} if self.password_set else {}),
                 email_confirmed_at="2026-12-10T00:00:00Z" if self.confirmed else None,
             )
         )
@@ -82,6 +85,7 @@ def setup(monkeypatch):
         admin = FakeAdmin(
             invite_error=kw.pop("invite_error", None),
             confirmed=kw.pop("confirmed", False),
+            password_set=kw.pop("password_set", False),
         )
         db = FakeDB(admin, **kw)
         monkeypatch.setattr(users, "get_supabase_client", lambda: db)
@@ -187,12 +191,27 @@ def test_copy_link_for_pending_member(setup):
     assert "token_hash=hashed123" in r.json()["link"]
 
 
-def test_copy_link_refused_once_joined(setup):
-    _, _, client = setup(confirmed=True)
+def test_copy_link_refused_once_a_password_is_set(setup):
+    _, admin, client = setup(confirmed=True, password_set=True)
     r = client.post(
         f"/api/users/{NEW}/link", json={"acting_user_id": ADMIN}, headers=KEY
     )
     assert r.status_code == 409
+    assert not [c for c in admin.calls if c[0] == "generate_link"]
+
+
+def test_copy_link_when_opened_but_no_password_yet(setup):
+    # The first link signed them in, but they never chose a password. Supabase
+    # won't "invite" a confirmed email again, so it has to be a recovery link.
+    _, admin, client = setup(confirmed=True)
+    r = client.post(
+        f"/api/users/{NEW}/link", json={"acting_user_id": ADMIN}, headers=KEY
+    )
+    assert r.status_code == 200, r.text
+    assert "type=recovery" in r.json()["link"]
+    assert [c for c in admin.calls if c[0] == "generate_link"][0][1]["type"] == (
+        "recovery"
+    )
 
 
 def test_role_change_updates_app_metadata(setup):

@@ -7,6 +7,13 @@ SELECT pg_temp.become(:'adm'); SET LOCAL ROLE authenticated;
 SELECT pg_temp.ok(is_admin(), 'admin is admin');
 SELECT pg_temp.ok((SELECT count(*) FROM list_team()) = 4, 'admin lists the team');
 RESET ROLE;
+-- r2 opened an invite link but never chose a password; r3 finished joining.
+UPDATE auth.users SET email_confirmed_at = now(), invited_at = now() WHERE id IN (:'r2', :'r3');
+UPDATE auth.users SET raw_user_meta_data = raw_user_meta_data || '{"password_set":true}' WHERE id = :'r3';
+SELECT pg_temp.become(:'adm'); SET LOCAL ROLE authenticated;
+SELECT pg_temp.ok((SELECT status FROM list_team() WHERE id = :'r2') = 'invited', 'no password yet = still invited');
+SELECT pg_temp.ok((SELECT status FROM list_team() WHERE id = :'r3') = 'active', 'finished joining = active');
+RESET ROLE;
 UPDATE profiles SET role = 'sales_rep' WHERE id = :'adm';
 SELECT pg_temp.become(:'adm'); SET LOCAL ROLE authenticated;
 SELECT pg_temp.ok(NOT is_admin(), 'demoted in profiles = not admin, same token');
