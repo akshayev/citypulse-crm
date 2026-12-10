@@ -1,5 +1,7 @@
 "use client";
 
+import { DncChip, useContactGuard } from "@/components/leads/contact-guard";
+import { telLink } from "@/lib/leads/contact";
 import { useState } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
@@ -47,7 +49,7 @@ interface KanbanCardProps {
 function StopProp({ children, className }: { children: React.ReactNode; className?: string }) {
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
-    <div className={className} onClick={stop} onPointerDown={stop} onKeyDown={stop}>
+    <div role="presentation" className={className} onClick={stop} onPointerDown={stop} onKeyDown={stop}>
       {children}
     </div>
   );
@@ -65,6 +67,7 @@ export function KanbanCard({ lead, isDragging = false, onMove }: KanbanCardProps
   // Phones show one column at a time, so there is nowhere to drop: dragging is off
   // and the Move button changes the stage. This keeps swipe-scrolling from moving cards.
   const canDrag = useIsDesktop();
+  const { guard, dialog: contactDialog } = useContactGuard();
   const { attributes, listeners, setNodeRef, transform } = useDraggable({
     id: lead.id,
     data: { lead },
@@ -132,6 +135,8 @@ export function KanbanCard({ lead, isDragging = false, onMove }: KanbanCardProps
 
   return (
     <>
+      {/* Keyboard: Enter opens the lead, Space drags; the card is a labelled group because it holds buttons. */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
       <div
         ref={setNodeRef}
         style={style}
@@ -199,17 +204,22 @@ export function KanbanCard({ lead, isDragging = false, onMove }: KanbanCardProps
           </div>
         </div>
 
-        {shop?.phone && (
+        {lead.dnc ? (
+          <DncChip />
+        ) : shop?.phone ? (
           <StopProp>
             <a
-              href={`tel:${shop.phone.replace(/[^\d+]/g, "")}`}
+              href={telLink(shop.phone)}
+              onClick={(e) =>
+                guard({ event: e, name, attempts: lead.recent_attempts, dnc: lead.dnc, href: telLink(shop.phone!) })
+              }
               className="inline-flex items-center gap-1.5 text-xs text-foreground hover:text-primary"
             >
               <Phone className="size-3 text-muted-foreground" />
               {formatPhone(shop.phone)}
             </a>
           </StopProp>
-        )}
+        ) : null}
 
         {lead.reasoning && (
           <p className="line-clamp-2 text-xs italic text-muted-foreground">&ldquo;{lead.reasoning}&rdquo;</p>
@@ -277,6 +287,7 @@ export function KanbanCard({ lead, isDragging = false, onMove }: KanbanCardProps
         </StopProp>
       </div>
 
+      {contactDialog}
       <AlertDialog open={confirmReject} onOpenChange={setConfirmReject}>
         <AlertDialogContent>
           <AlertDialogHeader>

@@ -65,10 +65,14 @@ CityPulse CRM is a **data-engineering portfolio project** that demonstrates a co
 - 🏷️ **Lead Tags & Bulk Actions** — Multi-select leads, bulk status changes, tag management
 - 📝 **Activity Timeline** — Per-lead notes and activity history
 - 🔍 **Saved Filters & Search** — Persistent filter presets across sessions
-- 📤 **CSV Export** — Export the current view (up to 5,000 leads)
+- 📤 **CSV Export** — Admins export the current view (up to 5,000 leads); every export is written to the audit log
 - 🗓️ **Scheduled scrapes** — Admins pick a city, niche, days and a time (India time) and new businesses come in by themselves. Runs skip when the month's searches run low (the last 20% stay for manual scrapes) and admins get a notification for each run. The scrape form suggests known cities and says how much of a city is left to search
 - 📈 **Sales analytics** — Deals won, revenue (₹), win rate, average deal and days to close for any date range, each compared with the period before; how far leads get, win rate by heat score, why deals are lost, top cities and niches, and each rep's calls, WhatsApp messages, visits and check-ins. Reps see their own numbers; admins see everyone or one person, plus a team leaderboard they can choose to share with reps. Scraping costs and pipeline health are on the admin Scrapes page
-- 🛡️ **DNC Registry** — Do-Not-Contact compliance management in Settings
+- 🛡️ **Do-Not-Contact** — "Asked not to be contacted" suppresses the number, website and listing for good; add numbers by hand (e.g. after a "STOP" reply); only admins remove, with a reason
+- 🧾 **Audit log** — Exports, removals, erasures, role changes and clean-ups, in plain sentences; append-only
+- 🧼 **Data retention** — Raw scrapes are deleted after 90 days, and leads lost over a year ago have their contact details blanked; admins can erase a business on request; public `/privacy` notice
+- ✋ **Contact cap** — A warning before calling or messaging the same business a 4th time in a week (admins set the numbers)
+- 📜 **Source on every lead** — Where a business was found, when, and by whose scrape
 
 ### Platform & Security
 - 🔐 **Row-Level Security** — RLS on every table; admin role via `app_metadata` (server-set only)
@@ -79,8 +83,8 @@ CityPulse CRM is a **data-engineering portfolio project** that demonstrates a co
 - 🛡 **Admin-only scraping** — `/api/scrape` requires `app_metadata.role = admin`; quota RPCs are locked down to the right roles
 - 🔑 **Change password** — Settings → *Change password* (opens the Account password form)
 - 🌐 **Blocked-network mode** — `NEXT_PUBLIC_SUPABASE_PROXY=true` routes browser auth/data calls through the app for networks that block `*.supabase.co` (Realtime still connects directly, because Vercel rewrites cannot carry WebSockets)
-- 🐛 **Error Tracking** — Sentry integration (opt-in, DSN-gated)
-- ♿ **Accessibility** — Modal focus traps, Escape key support, `prefers-reduced-motion`
+- 🐛 **Error Tracking** — Sentry on backend and frontend (off until a DSN is set; search terms and cookies are stripped)
+- ♿ **Accessibility** — WCAG A/AA checked in CI with axe on desktop and phone, `jsx-a11y` lint, keyboard paths for drag-and-drop
 - 🐳 **Docker** — One-command `docker compose up` with seed data
 
 ---
@@ -91,7 +95,7 @@ CityPulse CRM is a **data-engineering portfolio project** that demonstrates a co
 flowchart LR
     subgraph Client["Frontend — Next.js (Vercel)"]
         UI["Pipeline / Scrapes / Analytics / Settings"]
-        MW["Edge middleware (auth)"]
+        MW["proxy.ts (auth)"]
         API["Route handlers /api/* (auth-gated proxy)"]
     end
 
@@ -147,7 +151,7 @@ Orchestrated by `_run_full_pipeline` in `backend/main.py`. Any step that fails g
 | **Scraping** | SerpApi (primary), Selenium headless (best-effort fallback) |
 | **LLM** | Google Gemini 2.5 Flash (primary) + Groq Llama-3.3-70B (free fallback) |
 | **Reliability** | Tenacity retries, SlowAPI rate limits, Sentry error tracking |
-| **CI/CD** | GitHub Actions (lint, build, Black, pytest), Vercel preview deploys |
+| **CI/CD** | GitHub Actions (lint, types, Vitest, build, Black, pytest, SQL security tests, Playwright + axe), Vercel preview deploys |
 | **Infra** | Docker, Docker Compose, Makefile |
 
 ---
@@ -161,7 +165,7 @@ Orchestrated by `_run_full_pipeline` in `backend/main.py`. Any step that fails g
 | Requirement | Version |
 |---|---|
 | Python | 3.11+ |
-| Node.js | 20+ |
+| Node.js | 22+ (CI uses 24) |
 | Supabase project | Free tier works |
 
 ### Option A: Docker (Recommended)
@@ -231,98 +235,41 @@ Sign in, set your name under **Account**, then invite everyone else from **Team*
 
 ```
 citypulse-crm/
-├── backend/
-│   ├── main.py                         # FastAPI app, endpoints, DLQ worker, pipeline orchestrator
-│   ├── config.py                       # pydantic-settings (env vars), prod secret guard
-│   ├── observability.py                # Sentry init + structured logging
-│   ├── retry.py                        # Tenacity retry utilities
-│   ├── scraper/
-│   │   └── serpapi_client.py           # SerpApi + Selenium fallback (Bronze)
-│   ├── ai_pipeline/
-│   │   ├── cleaner.py                  # Silver: normalize + DNC + DQ gate
-│   │   ├── scorer.py                   # Gold: Gemini/Groq scoring + DQ gate + upsert
-│   │   └── contracts.py               # Pydantic data contracts (CleanedShop, ScoredLead)
-│   ├── database/
-│   │   ├── supabase_client.py          # Supabase client singleton
-│   │   ├── finops.py                   # FinOps quota management
-│   │   ├── dlq.py                      # Dead Letter Queue operations
-│   │   ├── runs.py                     # Pipeline run tracking
-│   │   └── metrics.py                  # Pipeline metrics aggregation
-│   ├── tests/                          # pytest (11 test files)
-│   ├── Dockerfile
-│   └── requirements.txt
-├── frontend/
-│   ├── app/
-│   │   ├── (auth)/                     # login, signup, forgot-password, reset-password
-│   │   ├── dashboard/                  # Today, lead list, board, lead page, scrapes, analytics, settings, account
-│   │   ├── api/                        # Auth-gated route handlers (scrape, usage, generate-pitch, metrics, dlq)
-│   │   ├── layout.tsx                  # Root layout with providers
-│   │   ├── page.tsx                    # Landing page
-│   │   ├── error.tsx                   # Global error boundary
-│   │   └── globals.css                 # Design system tokens
-│   ├── components/
-│   │   ├── kanban/                     # Board, card, column, bulk toolbar
-│   │   ├── leads/                      # List, filters, outcome dialog, message panel, history, export
-│   │   ├── forms/                      # Reusable form components
-│   │   ├── jobs/                       # Active jobs panel
-│   │   └── providers/                  # React Query, Supabase providers
-│   ├── lib/                            # Supabase clients, auth helpers, CSV export, types, utilities
-│   ├── store/                          # Zustand state management
-│   ├── middleware.ts                   # Edge auth middleware
-│   ├── Dockerfile
-│   └── package.json
-├── project-docs/
-│   ├── schema.sql                      # Canonical database DDL (from-scratch reference)
-│   ├── rls_policies.sql                # Row-Level Security policies
-│   └── RUNBOOK.md                      # Operational runbook (probes, Sentry, backups, key rotation)
-├── supabase/migrations/                # Incremental SQL migrations (tracked by scripts/run_migrations.py)
-├── scripts/
-│   ├── run_migrations.py               # Migration runner with --status and --baseline flags
-│   ├── sync-vercel-env.sh              # Copy frontend/.env.local → Vercel env vars (dry run by default)
-│   ├── sync-render-env.sh              # Copy backend/.env → Render env vars + deploy (dry run by default)
-│   └── set-db-secret.sh                # Store the Supabase pooler URL as the GitHub secret SUPABASE_DB_URL
-├── .github/workflows/
-│   ├── ci.yml                          # CI: lint, build, Black, pytest
-│   ├── keepwarm.yml                    # Every 10 min: ping backend /api/health/ready + frontend /api/health
-│   ├── keepalive.yml                   # Every 2 days: direct DB query (needs SUPABASE_DB_URL)
-│   └── backup.yml                      # Daily pg_dump → artifact (currently DISABLED, see Backups)
-├── docker-compose.yml                  # One-command local stack
-├── Makefile                            # build, up, down, logs, seed, test
-└── pytest.ini
+├── backend/                     # FastAPI: scraping, cleaning, scoring, scheduler, reminders, team
+│   ├── main.py                  # Endpoints and the pipeline orchestrator
+│   ├── scheduler.py             # Scheduled scrapes and the nightly retention run
+│   ├── scraper/ ai_pipeline/    # Bronze → Silver → Gold
+│   ├── database/ notifications/ # Quotas, DLQ, run tracking, web push
+│   └── tests/                   # pytest
+├── frontend/                    # Next.js app (see frontend/README.md)
+│   ├── app/                     # Sign-in pages, dashboard, /api route handlers, /privacy
+│   ├── components/ lib/ store/  # UI by feature, Supabase clients and helpers, Zustand
+│   ├── proxy.ts                 # Auth check before protected pages
+│   ├── tests/                   # Vitest unit tests
+│   └── e2e/                     # Playwright + axe browser tests
+├── project-docs/                # schema.sql + rls_policies.sql (new databases), RUNBOOK.md
+├── supabase/
+│   ├── migrations/              # Changes to existing databases
+│   └── tests/                   # SQL security tests
+├── ci/supabase/                 # Throwaway Supabase config for CI
+├── scripts/                     # Migrations, SQL tests, env sync
+├── docs/                        # Setup guide, design specs, archive
+└── .github/workflows/           # ci, keepwarm, keepalive, backup (disabled)
 ```
 
 ---
 
 ## 💾 Data Model
 
-```
-raw_scrapes (Bronze)
-  id PK · raw_data JSONB · city · niche · source · scraped_at · created_by→auth.users
+| Group | Tables |
+|---|---|
+| Pipeline | `raw_scrapes` (Bronze) → `cleaned_shops` (Silver, with source and first-seen) → `crm_leads` (Gold) |
+| Sales work | `lead_activity` (calls, messages, visits, notes), `visit_stops` (today's plan), `saved_filters`, `duplicate_candidates` |
+| Team | `profiles` (role, active, cities), `team_settings`, `push_subscriptions`, `reminder_log` |
+| Compliance | `dnc_registry`, `audit_log` (append-only) |
+| Pipeline operations | `pipeline_runs`, `scrape_cursors`, `city_areas`, `scrape_schedules`, `dlq_tasks`, `daily_api_usage` |
 
-cleaned_shops (Silver)
-  place_id PK · shop_name · phone · website · address · city · niche
-  · lat_lng POINT · rating(0-5) · review_count · is_active · raw_scrape_id→raw_scrapes
-
-crm_leads (Gold)
-  id PK · place_id UNIQUE →cleaned_shops · heat_score(0-100) · reasoning
-  · status(new|contacted|interested|proposal|negotiating|won|lost) · assigned_to→auth.users · pitch_script
-  · next_follow_up_at · last_contacted_at · last_outcome · lost_reason · deal_value
-  · tags TEXT[] · column_order · created_at · updated_at
-
-─── Supporting Tables ───
-dnc_registry        phone UNIQUE · website_domain UNIQUE · reason         (compliance blocklist)
-daily_api_usage     date PK · gemini_calls · scraper_runs                 (FinOps counters)
-dlq_tasks           task_id PK · task_type · payload JSONB · retry_count · status · next_retry_at
-pipeline_runs       id PK · city · niche · status · bronze/silver/gold counts · LLM cost tracking
-pipeline_metrics    Aggregated pipeline performance metrics
-lead_notes          Per-lead activity timeline entries
-saved_filters       User-scoped persistent filter presets
-schema_migrations   Migration tracker for scripts/run_migrations.py
-```
-
-**Functions & Triggers:** `is_admin()`, `increment_gemini_calls()` / `increment_scraper_runs()` (atomic RPCs), `set_default_app_role()` (defaults new users to `sales_rep`), `update_updated_at_column()`.
-
-Canonical DDL: [`project-docs/schema.sql`](project-docs/schema.sql) + [`project-docs/rls_policies.sql`](project-docs/rls_policies.sql). Incremental changes: [`supabase/migrations/`](supabase/migrations/).
+Business rules live in the database as functions and triggers (search, Today queue, outcomes, assignment, analytics, Do-Not-Contact, export, retention), so the browser can't skip them. The full DDL is [`project-docs/schema.sql`](project-docs/schema.sql) + [`project-docs/rls_policies.sql`](project-docs/rls_policies.sql); changes to an existing database are in [`supabase/migrations/`](supabase/migrations/). See [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ---
 
@@ -339,7 +286,7 @@ Canonical DDL: [`project-docs/schema.sql`](project-docs/schema.sql) + [`project-
 | **Data API grants** | New Supabase projects don't auto-grant table access, so `schema.sql` grants explicitly: `service_role` full, `authenticated` DML restricted by RLS, `anon` none. |
 | **Pitch route** | Accepts only a `leadId`; lead data is loaded server-side under the caller's RLS (no client-supplied prompts). |
 | **Rate Limiting** | Per-route burst caps via SlowAPI (configurable via env). Global daily FinOps quotas are the durable guard. |
-| **Compliance** | DNC registry cross-checked at Silver layer; blocked leads never advance to Gold. |
+| **Compliance** | Blocked numbers never advance past Silver; refusals are added by a database trigger; exports and removals are admin-only and written to an append-only audit log. |
 | **Body Size** | 64 KB max request body enforced before routing (configurable). |
 
 ---
@@ -401,6 +348,9 @@ All endpoints (except health) require `X-API-Key` header authentication.
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ✅ | Supabase anon key (browser, RLS-protected) |
 | `NEXT_PUBLIC_BACKEND_URL` | ✅ | Backend URL for browser requests |
 | `NEXT_PUBLIC_SUPABASE_PROXY` | — | `true` routes browser Supabase calls through the app (`/supabase/*`) for networks that block `*.supabase.co` |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | — | Web push public key (same as the backend's) |
+| `NEXT_PUBLIC_SENTRY_DSN` | — | Sentry DSN for browser and server errors (off if unset) |
+| `SENTRY_AUTH_TOKEN` / `SENTRY_ORG` / `SENTRY_PROJECT` | — | Build-time source-map upload, for readable stack traces |
 | `NEXT_PUBLIC_GEMINI_DAILY_LIMIT` | — | Daily limit for pitch generation (keep equal to `MAX_GEMINI_CALLS_PER_DAY`) |
 | `BACKEND_URL` | ✅ | Backend URL for server-side proxy |
 | `BACKEND_API_KEY` | ✅ | Shared secret with backend |
@@ -414,45 +364,31 @@ All endpoints (except health) require `X-API-Key` header authentication.
 
 ## 🧪 Testing
 
-### Backend Tests
+| Layer | Command | Needs |
+|---|---|---|
+| Backend (pytest) | `python -m pytest backend/tests -q` or `make test` | nothing |
+| Frontend unit (Vitest) | `cd frontend && npm test` | nothing |
+| Types and lint | `cd frontend && npm run typecheck && npm run lint` | nothing |
+| Database security (SQL) | `scripts/run_sql_tests.sh` | a **local** Postgres with the schema |
+| Browser + accessibility (Playwright + axe) | `cd frontend && npm run build && npm run e2e` | a **local** Supabase and its service key |
+
+The last two run against a local Supabase only; both refuse a hosted one.
 
 ```bash
-# Run all backend tests
-python -m pytest backend/tests -q
+supabase start --workdir ci                      # needs Docker and the Supabase CLI
+db_url="$(supabase status --workdir ci -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+for f in project-docs/schema.sql project-docs/rls_policies.sql; do
+  psql "$db_url" -v ON_ERROR_STOP=1 -q -f "$f"
+done
+scripts/run_sql_tests.sh
 
-# Run a specific test file
-python -m pytest backend/tests/test_contracts.py -v
-
-# Via Docker
-make test
+supabase status --workdir ci -o env              # API_URL, ANON_KEY, SERVICE_ROLE_KEY
+# Build the app against it (NEXT_PUBLIC_SUPABASE_URL / _ANON_KEY), then:
+cd frontend && npm run build
+E2E_SERVICE_ROLE_KEY=<SERVICE_ROLE_KEY> npm run e2e   # E2E_CHROME=/usr/bin/google-chrome uses your Chrome
 ```
 
-**Test coverage includes:**
-- Data quality contracts (`test_contracts.py`)
-- FinOps quota management (`test_finops.py`)
-- Dead Letter Queue operations (`test_dlq.py`)
-- API rate limiting (`test_rate_limit.py`)
-- API hardening & body limits (`test_api_hardening.py`)
-- Health & readiness probes (`test_health.py`)
-- Scraper logic (`test_scraper.py`)
-- Batch scoring (`test_score_batch.py`)
-- Auto-tagging (`test_auto_tags.py`)
-- Observability (`test_observability.py`)
-- Migrations tool (`test_migrations_tool.py`)
-
-### Frontend
-
-```bash
-cd frontend
-npm run lint        # ESLint + type checking
-npm run build       # Production build (catches type errors)
-```
-
-### CI Pipeline
-
-GitHub Actions runs on every push/PR to `master`/`main`:
-1. **Frontend job:** Node 20 → `npm ci` → lint → build
-2. **Backend job:** Python 3.11 → install deps → Black formatting check → config smoke test → pytest
+GitHub Actions runs all of the above on every push and pull request to `master`.
 
 ---
 
@@ -570,53 +506,22 @@ See [`AUDIT_REPORT.md`](AUDIT_REPORT.md) for the full production-readiness audit
 
 ## 📊 Project Status
 
-### ✅ Phase 1 — Critical Fixes
-- [x] Green CI baseline (pytest-mock, conftest, Black, pytest.ini)
-- [x] Auth-gate all `/api/*` routes + fail-closed prod secret guard + tighter CORS
-- [x] Kill admin privilege escalation (`is_admin()` → `app_metadata`, default-role trigger)
-- [x] Fix Kanban drag for sales reps (claim-on-move satisfies RLS)
-- [x] DLQ: no duplicate re-enqueue on retry + async-safe DB calls
-- [x] Prevent duplicate leads (`UNIQUE(place_id)` + idempotent upsert)
-- [x] Honest Selenium fallback + removed dead code
-- [x] Gemini → Groq free-tier fallback (scoring + pitch)
+The production roadmap ([`docs/superpowers/specs`](docs/superpowers/specs/2026-12-09-production-roadmap.md)) is complete.
 
-### ✅ Phase 2 — Data Engineering Depth
-- [x] Data quality — typed contracts + Silver/Gold gates + tests
-- [x] Observability + cost — `pipeline_runs`/`pipeline_metrics` tables, per-run rows + LLM token/cost, `/api/metrics` + `/api/dlq/status`, opt-in structured logging
-- [x] Reproducibility + docs — Docker Compose, seed data, README, Makefile, tracked migration runner
+| Phase | What it added |
+|---|---|
+| 0 | Fixes to the app as it was |
+| 1 | Scrapes return only new businesses; duplicate review; photos |
+| 2 | New design system and app shell, light and dark |
+| 3 | Lead list and page, outcome logging, WhatsApp drafts |
+| 4 | Today queue and reminders |
+| 5 | Team accounts, roles, assignment |
+| 6 | Map, visit plans, check-ins, installable app |
+| 7 | Sales analytics |
+| 8 | Reliable retries and scheduled scrapes |
+| 9 | Compliance (Do-Not-Contact, audit log, retention), tests in CI, error tracking |
 
-### ✅ Phase 3 — Production Hardening & Product
-- [x] Reliability — parallel scoring, per-stage timeouts, bounded concurrency, graceful shutdown, tenacity retries
-- [x] API hardening — rate limiting, input/body-size limits, liveness + readiness probes
-- [x] Error tracking & ops — Sentry (DSN-gated), ops runbook, scheduled `pg_dump` backup workflow
-- [x] Resilience UX — error boundaries, realtime auto-reconnect + polling fallback
-- [x] Auth UX — password reset, resend confirmation, account page
-- [x] A11y & motion — modal focus traps + Escape, `prefers-reduced-motion`
-- [x] Onboarding — first-run empty state + guidance
-- [x] Product — lead notes & activity timeline, tags + bulk actions, CSV export, saved filters
-
-### ✅ Phase 4 — Production Audit & Hardening (2026-12)
-- [x] Security — admin-only scrape, constant-time key check, quota RPC lock-down, server-side pitch lookup, no hardcoded seed password
-- [x] Reliability — reject flow fixed, LLM failures surfaced + Groq fallback revived, clear auth network errors
-- [x] Ops — frontend `/api/health`, Supabase keep-alive workflow, new-project setup guide, env examples, Data API grants
-- [x] Dependencies — Next.js 16.5.1, `npm audit` clean (0 vulnerabilities)
-- [x] Access — Settings → Change password; optional same-origin Supabase proxy for blocked networks
-- [x] Deploy tooling — `scripts/sync-render-env.sh`, `scripts/sync-vercel-env.sh`, `scripts/set-db-secret.sh`; API docs disabled in production
-- [x] Uptime — `keepwarm.yml` (10-min ping of backend + frontend), `keepalive.yml` fails loudly without its secret; Realtime connects directly in proxy mode; public-repo backup workflow disabled
-
-### 🗺️ Future Roadmap
-- [ ] Orchestration — replace FastAPI BackgroundTasks with Prefect (scheduling, backfill, retries, run UI)
-- [ ] Scheduled/recurring scrapes with cron + backfill
-- [ ] SCD-style history for re-scored leads (heat-score over time)
-- [ ] Frontend tests (Vitest/RTL) + pipeline integration tests
-- [ ] Audit log table (who did what)
-- [ ] Webhooks / public API for integrations
-- [ ] Email notifications (new hot leads, daily digest)
-
-**Next Iteration Candidates**
-- [ ] **Job Orchestration:** Replace FastAPI BackgroundTasks with a durable orchestrator (Prefect, Celery).
-- [ ] **Data Transformations:** Migrate Bronze -> Silver -> Gold logic into dbt or DLT.
-- [ ] **Security:** Shift sensitive Supabase data fetching from frontend anon key to backend API routes.
+Ideas for later: a durable job orchestrator in place of FastAPI background tasks, heat-score history, webhooks or a public API, and email notifications.
 
 ---
 
@@ -626,7 +531,7 @@ See [`AUDIT_REPORT.md`](AUDIT_REPORT.md) for the full production-readiness audit
 |----------|-----------|
 | **Medallion architecture** | Keeps raw data immutable (replayable) and separates concerns (ingest vs clean vs enrich vs serve). |
 | **LLM as a transformation step** | Powerful but non-deterministic and costs money → mitigated with low temperature, JSON-mode, FinOps quotas, a free fallback, and DQ gates on output. |
-| **FastAPI BackgroundTasks** | Chosen for simplicity; they're ephemeral (lost on restart) — future work moves orchestration to Prefect for durability/scheduling. |
+| **FastAPI BackgroundTasks** | Chosen for simplicity; a run lost to a restart is marked failed, and failed steps are retried from the database queue. |
 | **Pydantic contracts** (not pandera/GE) | Pipeline is dict-based, not DataFrame-based; same DQ intent, lighter fit. |
 | **Supabase** | Gives Postgres + Auth + Realtime + RLS in one — the serving layer (Kanban) updates live with no custom websocket code. |
 | **In-memory rate limiting** | The backend is called server-to-server by the Next.js proxy (single upstream IP). Global burst cap is intentional for a single-tenant showcase without requiring Redis. |
@@ -635,11 +540,13 @@ See [`AUDIT_REPORT.md`](AUDIT_REPORT.md) for the full production-readiness audit
 
 ## ⚠️ Known Limitations
 
-- Orchestration is in-process (no scheduler/backfill) — planned for future
-- The Selenium fallback is off by default (`ENABLE_SELENIUM_FALLBACK`) and won't run on hosts without Chrome; SerpApi is the supported scraper
-- No frontend tests yet; backend has 11 test files covering contracts, finops, DLQ, rate limits, health probes, and more
-- Rate limiting is in-memory/per-process (no distributed store) — sufficient for single-tenant/showcase
-- Schema changes ship as incremental migrations applied via `scripts/run_migrations.py`; the canonical `project-docs/schema.sql` is the from-scratch reference
+- One team per deployment (no multi-tenancy).
+- Pipelines run inside the API process; a restart ends a run in progress (it is marked failed).
+- Rate limiting is in memory, per process.
+- The Selenium fallback is off by default (`ENABLE_SELENIUM_FALLBACK`) and needs Chrome; SerpApi is the supported scraper.
+- Map tiles come from OpenStreetMap's public servers, which are meant for light use.
+- The contact cap warns; it does not block.
+- Free tiers: Render sleeps and Supabase pauses without traffic (see keep-alive above).
 
 ---
 
@@ -651,12 +558,12 @@ See [`AUDIT_REPORT.md`](AUDIT_REPORT.md) for the full production-readiness audit
 4. Run the test suite:
    ```bash
    python -m pytest backend/tests -q
-   cd frontend && npm run lint && npm run build
+   cd frontend && npm run lint && npm run typecheck && npm test && npm run build
    ```
 5. Commit with conventional commits (`feat:`, `fix:`, `docs:`, etc.)
 6. Push and open a Pull Request
 
-The CI pipeline will automatically run lint, type check, build, and tests on your PR.
+CI runs lint, type check, unit tests, build, backend tests, the SQL security tests and the browser tests on your PR.
 
 ---
 

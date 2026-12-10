@@ -30,13 +30,14 @@ SENTRY_TRACES_SAMPLE_RATE=0.1   # optional; keep low for free-tier budgets
 ```
 Initialised in `backend/observability.py` (`init_sentry`), called from the app lifespan. Pipeline crashes are captured with `component=pipeline` and `run_id` tags (`backend/main.py`).
 
-### Frontend (setup steps — not auto-wired)
-`@sentry/nextjs` is a build-time integration; on this Next.js 16 + Turbopack stack, add it deliberately:
-1. `npm i @sentry/nextjs` in `frontend/`.
-2. `npx @sentry/wizard@latest -i nextjs` (generates `sentry.*.config.ts` + instrumentation).
-3. Verify `npm run build` still passes under Turbopack before deploying.
-4. Set `NEXT_PUBLIC_SENTRY_DSN` in Vercel.
-The global `app/error.tsx` boundary already prevents white-screens; Sentry adds reporting on top.
+### Frontend (wired; add the DSN to switch it on)
+1. In Sentry create a project of type **Next.js** and copy its DSN.
+2. Vercel → the `citypulse-crm` project → **Settings → Environment Variables**: add `NEXT_PUBLIC_SENTRY_DSN` for Production.
+3. **Redeploy** (the value is built into the app).
+
+Optional, for readable stack traces: also set `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT`; the build then uploads source maps and deletes them from the output.
+
+Code: `frontend/lib/sentry.ts`, `instrumentation-client.ts`, `instrumentation.ts` and the error boundaries. Query strings (which hold searches), cookies, headers and console breadcrumbs are removed before sending, and no tracing data is collected.
 
 ---
 
@@ -267,8 +268,9 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
     are revoked; every add and removal is in the audit log.
 - **Erase request ("forget me"):** lead page → **Forget this business** (admins;
   type the name to confirm). `forget_business()` deletes the lead, its history
-  and the business row, and keeps only its phone/domain/place id on DNC
-  ("Erasure request") so it is never scraped again. A raw copy in `raw_scrapes`
+  and the business row, and keeps its name, phone, domain and place id on DNC
+  ("Erasure request") so it is never scraped again; the audit log records the
+  erasure. A raw copy in `raw_scrapes`
   ages out within 90 days; backups within 7.
 - **Audit log** (`/dashboard/audit`, admins): exports, DNC adds/removals, erased
   businesses, deleted leads, bulk assignment, role changes, (de)activations, new
@@ -349,3 +351,18 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
 | 429s on scrape/score | Expected under burst (global cap, see `config.py`) | Raise `SCRAPE_RATE_LIMIT` / `SCORE_RATE_LIMIT` if legitimately needed. |
 | Pitch generation fails | Sentry; Vercel function logs | Gemini quota → Groq fallback should engage; check `NEXT_PUBLIC_GEMINI_DAILY_LIMIT`. |
 | Board empty after deploy | RLS / auth | Confirm login + `run make seed` for demo data. |
+
+## 15. Tests and CI
+
+`.github/workflows/ci.yml` runs on pushes and pull requests to `master` (and pushes to `ci/**` branches, to try workflow changes):
+
+| Job | Runs |
+|---|---|
+| `build` | lint, types, Vitest, production build |
+| `python-backend` | Black, config check, pytest |
+| `e2e` | a throwaway Supabase from `ci/supabase/config.toml`, built from `schema.sql` + `rls_policies.sql`; `scripts/run_sql_tests.sh`; Playwright + axe against the built app |
+
+- A failed `e2e` run keeps the Playwright report and traces for 3 days (download the `playwright-report` artifact). Users and data in it are throwaway.
+- **Changing the database:** add a migration, mirror it into `schema.sql` / `rls_policies.sql` (CI builds from these, so a miss shows up there), and add checks to a suite in `supabase/tests/`.
+- Each SQL suite empties the app tables inside a rolled-back transaction. The runner refuses any host that isn't local.
+- Local commands are in the README under Testing.

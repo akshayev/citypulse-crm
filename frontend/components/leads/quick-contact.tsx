@@ -1,11 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Ban, MessageCircle, Phone } from "lucide-react";
+import { MessageCircle, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { telLink, waLink } from "@/lib/leads/contact";
 import type { Lead } from "@/lib/leads/types";
-import { useContactGuard } from "./contact-guard";
+import { DncChip, useContactGuard } from "./contact-guard";
 
 /**
  * Call / WhatsApp icon buttons for lists. They open the phone or WhatsApp and
@@ -19,16 +19,7 @@ export function QuickContact({ lead }: { lead: Lead }) {
   const phone = lead.cleaned_shops?.phone;
   const name = lead.cleaned_shops?.shop_name || "lead";
   const wa = waLink(phone);
-  if (lead.dnc) {
-    return (
-      <span
-        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
-        data-testid="dnc-chip"
-      >
-        <Ban className="size-3" aria-hidden /> Do not contact
-      </span>
-    );
-  }
+  if (lead.dnc) return <DncChip />;
   if (!phone) return null;
   const log = (channel: "call" | "whatsapp") => router.push(`/dashboard/leads/${lead.id}?log=${channel}`);
   const check = (e: React.MouseEvent, href: string, channel: "call" | "whatsapp") =>

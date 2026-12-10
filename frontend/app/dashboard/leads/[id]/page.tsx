@@ -83,6 +83,8 @@ function Actions({
   const grow = "flex-1 md:flex-none";
   const { guard, dialog } = useContactGuard();
   const dnc = !!compliance?.dnc;
+  // Until the Do-Not-Contact answer is in (or if it fails), don't offer contact.
+  const checking = compliance === undefined;
   const name = shop?.shop_name || "this business";
   const check = (e: React.MouseEvent, href: string, channel: "call" | "whatsapp") =>
     guard({
@@ -100,6 +102,10 @@ function Actions({
         <Button size="sm" className={grow} disabled title="On the Do-Not-Contact list">
           <Ban className="size-3.5" /> Do not contact
         </Button>
+      ) : checking ? (
+        <Button size="sm" className={grow} disabled title="Checking the Do-Not-Contact list">
+          <Phone className="size-3.5" /> Call
+        </Button>
       ) : shop?.phone ? (
         <Button asChild size="sm" className={grow}>
           <a href={telLink(shop.phone)} onClick={(e) => check(e, telLink(shop.phone!), "call")}>
@@ -111,7 +117,11 @@ function Actions({
           <Phone className="size-3.5" /> Call
         </Button>
       )}
-      {dnc ? null : wa ? (
+      {dnc ? null : checking ? (
+        <Button size="sm" variant="secondary" className={grow} disabled title="Checking the Do-Not-Contact list">
+          <MessageCircle className="size-3.5" /> WhatsApp
+        </Button>
+      ) : wa ? (
         <Button asChild size="sm" variant="secondary" className={grow}>
           <a href={wa} target="_blank" rel="noopener noreferrer" onClick={(e) => check(e, wa, "whatsapp")}>
             <MessageCircle className="size-3.5" /> WhatsApp
@@ -279,20 +289,14 @@ function LeadView({ lead }: { lead: Lead }) {
             lead={lead}
             onSent={() => setLogging("whatsapp")}
             attempts={compliance?.recent_attempts}
-            dnc={compliance?.dnc}
+            dnc={compliance === undefined ? undefined : !!compliance?.dnc}
           />
 
           <Card className="gap-4 p-4">
             <h2 className="text-base font-semibold">Contact</h2>
             {shop?.phone && (
               <InfoRow icon={Phone} label="Phone">
-                {compliance?.dnc ? (
-                  formatPhone(shop.phone)
-                ) : (
-                  <a href={telLink(shop.phone)} className="hover:text-primary">
-                    {formatPhone(shop.phone)}
-                  </a>
-                )}
+                {formatPhone(shop.phone)}
               </InfoRow>
             )}
             {shop?.website && (

@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Skeleton } from "@/components/ui/skeleton";
 import { telLink, waLink } from "@/lib/leads/contact";
 import { useContactGuard } from "@/components/leads/contact-guard";
+import { useLeadCompliance } from "@/lib/compliance";
 import { TODAY_BUCKETS, useLead, type TodayItem } from "@/lib/leads/data";
 import { followUpLabel } from "@/lib/leads/dates";
 import { outcomeLabel, type Channel } from "@/lib/leads/outcomes";
@@ -55,7 +56,8 @@ export function TodaySession({ items, onClose }: { items: TodayItem[]; onClose: 
   function onKeyDown(e: React.KeyboardEvent) {
     const target = e.target as HTMLElement;
     if (e.metaKey || e.ctrlKey || e.altKey || logging || done) return;
-    if (target.closest("input, textarea, select, [role=menu]")) return;
+    // A dialog opened from here (the contact warning) keeps its keys to itself.
+    if (target.closest("input, textarea, select, [role=menu], [role=alertdialog]")) return;
     const key = e.key.toLowerCase();
     const call = panel.current?.querySelector<HTMLElement>("[data-action=call]");
     const whatsapp = panel.current?.querySelector<HTMLElement>("[data-action=whatsapp]");
@@ -86,6 +88,8 @@ export function TodaySession({ items, onClose }: { items: TodayItem[]; onClose: 
           }
         }}
       >
+        {/* Shortcut keys for the focused session; every action also has its own button. */}
+        {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
         <div ref={panel} tabIndex={-1} onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col outline-none">
           <div className="border-b px-4 py-3 pr-12">
             <DialogTitle className="text-sm" data-testid="session-progress">
@@ -154,10 +158,12 @@ function SessionLead({
   const shop = lead.cleaned_shops;
   const name = shop?.shop_name || "Unknown business";
   const wa = waLink(shop?.phone, lead.pitch_script ?? undefined);
-  // The queue card carries the contact count and the Do-Not-Contact flag.
+  // Contact count and Do-Not-Contact flag, refreshed after each log; the queue
+  // snapshot covers the moment before they arrive.
   const { guard, dialog: contactDialog } = useContactGuard();
-  const attempts = item.lead.recent_attempts;
-  const dnc = item.lead.dnc;
+  const { data: compliance } = useLeadCompliance(item.lead.id);
+  const attempts = compliance?.recent_attempts ?? item.lead.recent_attempts;
+  const dnc = compliance?.dnc ?? item.lead.dnc;
 
   function taken() {
     toast.error(`${name} was taken by a teammate.`);
@@ -247,6 +253,8 @@ function SessionLead({
         </ul>
 
         {lead.pitch_script && (
+          // Focusable so keyboard users can scroll a long message (axe: scrollable-region-focusable).
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
           <p className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-lg border bg-muted/40 p-3 text-sm" tabIndex={0}>
             {lead.pitch_script}
           </p>

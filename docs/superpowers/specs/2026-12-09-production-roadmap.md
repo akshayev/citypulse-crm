@@ -164,4 +164,4 @@ The response also includes `serpapi_pagination.next`. Today the scraper fetches 
 | 6 Field visits + map | done — see `2026-12-14-phase6-map-visits-design.md` (also: installable full-screen app) |
 | 7 Sales analytics | done — see `2026-12-15-phase7-sales-analytics-design.md` |
 | 8 Pipeline reliability + scheduled scrapes | done — see `2026-12-16-phase8-pipeline-reliability-design.md` |
-| 9 Compliance, quality, launch | 9a compliance done — see `2026-12-17-phase9-compliance-quality-design.md`; 9b quality and launch in progress |
+| 9 Compliance, quality, launch | done — see `2026-12-17-phase9-compliance-quality-design.md` |

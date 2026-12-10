@@ -29,7 +29,8 @@ export function PitchPanel({
   onSent: () => void;
   /** Calls + WhatsApp in the team's window (Phase 9 contact cap). */
   attempts?: number;
-  dnc?: boolean;
+  /** Undefined while the Do-Not-Contact check is still running. */
+  dnc: boolean | undefined;
 }) {
   const { guard, dialog: contactDialog } = useContactGuard();
   const queryClient = useQueryClient();
@@ -118,8 +119,8 @@ export function PitchPanel({
       )}
 
       <div className="flex flex-wrap gap-2">
-        {dnc ? (
-          <Button size="sm" disabled title="On the Do-Not-Contact list">
+        {dnc !== false ? (
+          <Button size="sm" disabled title={dnc ? "On the Do-Not-Contact list" : "Checking the Do-Not-Contact list"}>
             <MessageCircle className="size-3.5" /> Send on WhatsApp
           </Button>
         ) : wa && text.trim() ? (

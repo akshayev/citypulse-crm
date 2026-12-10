@@ -156,7 +156,18 @@ export function DncSection({ isAdmin }: { isAdmin: boolean }) {
       )}
 
       {adding && <AddDialog onClose={() => setAdding(false)} onAdded={refresh} />}
-      {removing && <RemoveDialog key={removing.id} row={removing} onClose={() => setRemoving(null)} onRemoved={refresh} />}
+      {removing && (
+        <RemoveDialog
+          key={removing.id}
+          row={removing}
+          onClose={() => setRemoving(null)}
+          onRemoved={() => {
+            // Removing the only entry on a later page would leave an empty page with no way back.
+            if (rows.length === 1 && page > 0) setPage(page - 1);
+            return refresh();
+          }}
+        />
+      )}
     </Card>
   );
 }

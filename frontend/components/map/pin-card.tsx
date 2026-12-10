@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Check, ExternalLink, MapPinPlus, Phone, Route, X } from "lucide-react";
 import { toast } from "sonner";
+import { DncChip, useContactGuard } from "@/components/leads/contact-guard";
 import { HeatChip } from "@/components/leads/heat-chip";
 import { ownerText } from "@/components/leads/owner-avatar";
 import { StageBadge } from "@/components/leads/stage-badge";
@@ -15,6 +16,7 @@ import { distanceM, formatDistance, type LatLng } from "@/lib/visits/geo";
 /** The lead behind a tapped pin. */
 export function PinCard({ pin, me, onClose }: { pin: MapLead; me: LatLng | null; onClose: () => void }) {
   const refresh = useRefreshVisits();
+  const { guard, dialog: contactDialog } = useContactGuard();
   const away = me ? formatDistance(distanceM(me, pin)) : "";
 
   async function toggle() {
@@ -60,19 +62,33 @@ export function PinCard({ pin, me, onClose }: { pin: MapLead; me: LatLng | null;
             <Route className="size-3.5" /> Directions
           </a>
         </Button>
-        {pin.phone && (
+        {pin.dnc ? (
+          <DncChip />
+        ) : pin.phone ? (
           <Button asChild size="sm" variant="outline">
-            <a href={telLink(pin.phone)}>
+            <a
+              href={telLink(pin.phone)}
+              onClick={(e) =>
+                guard({
+                  event: e,
+                  name: pin.shop_name,
+                  attempts: pin.recent_attempts,
+                  dnc: pin.dnc,
+                  href: telLink(pin.phone!),
+                })
+              }
+            >
               <Phone className="size-3.5" /> Call
             </a>
           </Button>
-        )}
+        ) : null}
         <Button asChild size="sm" variant="outline">
           <Link href={`/dashboard/leads/${pin.id}`}>
             <ExternalLink className="size-3.5" /> Open lead
           </Link>
         </Button>
       </div>
+      {contactDialog}
     </Card>
   );
 }

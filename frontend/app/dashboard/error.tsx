@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { reportError } from "@/lib/sentry";
 
 /** Error boundary for dashboard pages: keeps the sidebar/topbar and offers a retry. */
 export default function DashboardError({
@@ -12,7 +13,7 @@ export default function DashboardError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error("Dashboard error:", error);
+    reportError(error);
   }, [error]);
 
   return (

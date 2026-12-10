@@ -73,13 +73,23 @@ What we found:
   - audit page and filter; rep restrictions; `/privacy` public.
 - **Regressions:** phases 1–8, PWA, touch.
 
-## 9b quality and launch
-Covered in the same plan; documented here when it ships:
-- SQL tests in the repo;
-- Vitest;
-- Playwright e2e in CI against a local Supabase;
-- frontend Sentry;
-- virtualised leads list;
-- `lead_filter_options()`;
-- jsx-a11y;
-- docs refresh.
+## Design: 9b quality and launch
+- **SQL security tests** (`supabase/tests/`, `scripts/run_sql_tests.sh`): suites for team/RLS, lead work, visits, analytics, schedules/DLQ and compliance, plus a two-session race test. Each suite empties the app tables inside a rolled-back transaction and loads its own fixtures; non-local hosts are refused.
+- **Vitest** for the pure helpers (date ranges, schedules, contact links, CSV and outcomes, compliance, error scrubbing); `typecheck` and `test` scripts.
+- **Browser tests** (`frontend/e2e/`): admin, rep, phone (light and dark) and public flows with axe at serious/critical. The setup seeds its own users and 133 businesses with random passwords and refuses a hosted database.
+- **CI:** an `e2e` job builds a throwaway Supabase from `schema.sql` + `rls_policies.sql`, so the fresh-project path is tested on every push.
+- **Sentry** on the frontend, downloaded only when `NEXT_PUBLIC_SENTRY_DSN` is set. Query strings, cookies, headers and console breadcrumbs are stripped.
+- **Long lists:** the leads list draws only rows near the screen once more than 100 are loaded, and loads the next page on scroll (the button stays).
+- **`lead_filter_options()`** replaces the capped 1,000/2,000-row reads for city and niche suggestions.
+- **Accessibility:** `jsx-a11y` recommended rules in lint, axe in CI.
+
+## Verification (9b)
+SQL 281 checks, Vitest 29, pytest 127, Playwright 17 (also rehearsed on a fresh CI-config stack with no backend), and deliberate browser and server errors reaching a stand-in Sentry endpoint without query strings or cookies.
+
+## Review fixes (`20261218010000_compliance_fixes.sql`)
+A high-effort review of all of Phase 9 led to:
+- the Do-Not-Contact guard on every call link (board, map, visit plan, lead page), fresh data in a Today session, and no contact offered while the check is loading;
+- earlier refusals added to Do-Not-Contact; list search accepts formatted numbers; websites with a query string match;
+- accounts with audit entries can be deleted (`audit_log.actor` keeps the id without a foreign key);
+- a reopened lead can be blanked again; session shortcut keys ignore the open warning;
+- Sentry v11 collects by default, so every category is now switched off.

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
@@ -16,6 +17,7 @@ import { STAGES, type LeadStatus } from "@/lib/leads/stages";
 import type { Lead, LeadFilters } from "@/lib/leads/types";
 import { useLeadFilters } from "@/lib/hooks/use-lead-filters";
 import { useIsDesktop } from "@/lib/hooks/use-is-desktop";
+import { useWindowedRows } from "@/lib/hooks/use-windowed-rows";
 import { useKanbanStore } from "@/store/kanban-store";
 import { FollowUpText } from "./follow-up-text";
 import { HeatChip } from "./heat-chip";
@@ -81,10 +83,17 @@ function Rows({ leads }: { leads: Lead[] }) {
   const toggle = useKanbanStore((s) => s.toggleSelect);
   const setSelected = useKanbanStore((s) => s.setSelected);
   const allSelected = leads.length > 0 && leads.every((l) => selected.includes(l.id));
+  const { anchor, rows, before, after, measure } = useWindowedRows(leads.length, 61);
+  const spacer = (height: number) =>
+    height > 0 && (
+      <tr aria-hidden="true">
+        <td colSpan={8} style={{ height, padding: 0 }} />
+      </tr>
+    );
 
   return (
     <div className="overflow-x-auto rounded-xl border bg-card">
-      <Table>
+      <Table aria-rowcount={leads.length + 1}>
         <TableHeader>
           <TableRow>
             <TableHead className="w-10 pl-4">
@@ -103,13 +112,18 @@ function Rows({ leads }: { leads: Lead[] }) {
             <TableHead>Owner</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
-          {leads.map((l) => {
+        <TableBody ref={anchor}>
+          {spacer(before)}
+          {rows.map((index) => {
+            const l = leads[index];
             const shop = l.cleaned_shops;
             const name = shop?.shop_name || "Unknown business";
             return (
               <TableRow
                 key={l.id}
+                ref={measure}
+                data-index={index}
+                aria-rowindex={index + 2}
                 data-testid="lead-row"
                 data-state={selected.includes(l.id) ? "selected" : undefined}
                 className="cursor-pointer"
@@ -158,6 +172,7 @@ function Rows({ leads }: { leads: Lead[] }) {
               </TableRow>
             );
           })}
+          {spacer(after)}
         </TableBody>
       </Table>
     </div>
@@ -167,13 +182,23 @@ function Rows({ leads }: { leads: Lead[] }) {
 function Cards({ leads }: { leads: Lead[] }) {
   const selected = useKanbanStore((s) => s.selectedIds);
   const toggle = useKanbanStore((s) => s.toggleSelect);
+  const { anchor, rows, before, after, measure } = useWindowedRows(leads.length, 128, 8);
   return (
-    <ul className="space-y-2">
-      {leads.map((l) => {
+    <ul ref={anchor} className="flex flex-col gap-2" style={{ paddingTop: before, paddingBottom: after }}>
+      {rows.map((index) => {
+        const l = leads[index];
         const shop = l.cleaned_shops;
         const name = shop?.shop_name || "Unknown business";
         return (
-          <li key={l.id} data-testid="lead-row" className="relative rounded-xl border bg-card p-3">
+          <li
+            key={l.id}
+            ref={measure}
+            data-index={index}
+            aria-setsize={leads.length}
+            aria-posinset={index + 1}
+            data-testid="lead-row"
+            className="relative rounded-xl border bg-card p-3"
+          >
             <div className="flex items-start gap-3">
               <ShopAvatar
                 name={name}
@@ -221,6 +246,25 @@ function Cards({ leads }: { leads: Lead[] }) {
   );
 }
 
+/**
+ * Fetches the next page when the end of the list scrolls into view. The "Load
+ * more" button stays for keyboard users and if a fetch fails.
+ */
+function useLoadOnScroll(enabled: boolean, load: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (!enabled || !node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => entries[0].isIntersecting && load(), {
+      root: node.closest("main"),
+      rootMargin: "0px 0px 600px 0px",
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [enabled, load]);
+  return ref;
+}
+
 export function LeadsList() {
   const filters = useLeadFilters();
   const sort = useKanbanStore((s) => s.sortMode);
@@ -229,6 +273,7 @@ export function LeadsList() {
     filters,
     sort
   );
+  const end = useLoadOnScroll(hasNextPage && !isFetchingNextPage && !isError, fetchNextPage);
 
   return (
     <div>
@@ -252,7 +297,7 @@ export function LeadsList() {
       ) : (
         <>
           {isDesktop ? <Rows leads={leads} /> : <Cards leads={leads} />}
-          <div className="flex flex-col items-center gap-2 py-4">
+          <div ref={end} className="flex flex-col items-center gap-2 py-4">
             <p className="text-xs text-muted-foreground" data-testid="showing">
               Showing {leads.length} of {total}
             </p>

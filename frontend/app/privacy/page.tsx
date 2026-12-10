@@ -69,7 +69,8 @@ export default function PrivacyPage() {
         </p>
         <p>
           To have your business&apos;s details removed entirely, tell the team that contacted you. An administrator can
-          erase the business&apos;s record; only the minimum needed to keep it on the do-not-contact list is kept.
+          erase the business&apos;s record; what is kept is the name, phone, website and listing ID needed to keep it on the do-not-contact
+          list, and a record that it was erased.
         </p>
       </section>
 

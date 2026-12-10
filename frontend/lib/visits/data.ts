@@ -27,6 +27,8 @@ export interface MapLead {
   city: string | null;
   niche: string | null;
   in_plan_today: boolean;
+  dnc: boolean;
+  recent_attempts: number;
 }
 
 export interface PlanStop {

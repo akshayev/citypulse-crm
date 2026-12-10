@@ -1,5 +1,6 @@
 "use client";
 
+import { DncChip, useContactGuard } from "@/components/leads/contact-guard";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Check, Navigation, Phone, Route, Shuffle, X } from "lucide-react";
 import { toast } from "sonner";
@@ -60,6 +61,8 @@ export function PlanPanel({
     await save([...visited, ...optimiseOrder(left, from)]);
     toast.success(me ? "Ordered shortest-first from where you are." : "Ordered shortest-first.");
   }
+
+  const { guard, dialog: contactDialog } = useContactGuard();
 
   async function remove(id: string) {
     try {
@@ -180,13 +183,27 @@ export function PlanPanel({
                         </a>
                       </Button>
                     )}
-                    {shop?.phone && (
+                    {s.lead.dnc ? (
+                      <DncChip />
+                    ) : shop?.phone ? (
                       <Button asChild size="sm" variant="outline">
-                        <a href={telLink(shop.phone)} aria-label={`Call ${shop.shop_name}`}>
+                        <a
+                          href={telLink(shop.phone)}
+                          aria-label={`Call ${shop.shop_name}`}
+                          onClick={(e) =>
+                            guard({
+                              event: e,
+                              name: shop.shop_name || "this business",
+                              attempts: s.lead.recent_attempts,
+                              dnc: s.lead.dnc,
+                              href: telLink(shop.phone!),
+                            })
+                          }
+                        >
                           <Phone className="size-3.5" />
                         </a>
                       </Button>
-                    )}
+                    ) : null}
                   </div>
                 </li>
               );
@@ -211,6 +228,7 @@ export function PlanPanel({
           </div>
         </>
       )}
+      {contactDialog}
     </section>
   );
 }

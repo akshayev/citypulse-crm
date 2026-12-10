@@ -1,25 +1,10 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { createClient } from "@/lib/supabase/client";
-
-/** Cities that already have businesses, as suggestions. */
-function useKnownCities() {
-  return useQuery<string[]>({
-    queryKey: ["known-cities"],
-    staleTime: 10 * 60 * 1000,
-    queryFn: async () => {
-      const { data } = await createClient().from("cleaned_shops").select("city").limit(2000);
-      const set = new Set<string>();
-      for (const r of (data ?? []) as { city: string | null }[]) if (r.city?.trim()) set.add(r.city.trim());
-      return [...set].sort((a, b) => a.localeCompare(b));
-    },
-  });
-}
+import { useFilterOptions } from "@/lib/leads/options";
 
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
@@ -35,7 +20,8 @@ export function CitiesInput({
 }) {
   const listId = useId();
   const [text, setText] = useState("");
-  const { data: known = [] } = useKnownCities();
+  const { data: options } = useFilterOptions();
+  const known = (options?.cities ?? []).map((c) => c.name);
 
   function add(raw: string) {
     const city = raw.trim().toLowerCase();

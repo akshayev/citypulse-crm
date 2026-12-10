@@ -43,3 +43,7 @@ npm-debug.log*
 venv/
 supabase/.temp/
 .vercel
+
+# Supabase CLI scratch files
+ci/supabase/.temp/
+ci/supabase/.branches/

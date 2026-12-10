@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { reportError } from "@/lib/sentry";
 
 /**
  * Global error boundary — catches uncaught render/runtime errors in any route
@@ -15,8 +16,7 @@ export default function ErrorBoundary({
   reset: () => void;
 }) {
   useEffect(() => {
-    // Replace with Sentry capture in Phase B3.
-    console.error("Unhandled app error:", error);
+    reportError(error);
   }, [error]);
 
   return (

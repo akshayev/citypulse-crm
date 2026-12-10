@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { Ban } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -14,6 +15,18 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useTeamSettings } from "@/lib/analytics/data";
 import { overContactCap } from "@/lib/compliance";
+
+/** Stands in for Call / WhatsApp on a business that mustn't be contacted. */
+export function DncChip() {
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
+      data-testid="dnc-chip"
+    >
+      <Ban className="size-3" aria-hidden /> Do not contact
+    </span>
+  );
+}
 
 interface Pending {
   name: string;

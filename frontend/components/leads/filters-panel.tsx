@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Save, SlidersHorizontal, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import { useFilterOptions } from "@/lib/leads/options";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { useTeamOptions } from "@/lib/team/data";
 import { useKanbanStore, NO_FILTERS, type ViewFilters } from "@/store/kanban-store";
@@ -33,21 +34,6 @@ function parseTags(input: string): string[] {
     .filter(Boolean);
 }
 
-/** Cities and niches that exist, for the filter suggestions. */
-function usePlaces(enabled: boolean) {
-  return useQuery({
-    queryKey: ["places"],
-    enabled,
-    staleTime: 5 * 60_000,
-    queryFn: async () => {
-      const { data, error } = await createClient().from("cleaned_shops").select("city, niche").limit(1000);
-      if (error) throw error;
-      const uniq = (v: (string | null)[]) => [...new Set(v.filter(Boolean) as string[])].sort();
-      return { cities: uniq(data.map((r) => r.city)), niches: uniq(data.map((r) => r.niche)) };
-    },
-  });
-}
-
 export function FiltersPanel() {
   const queryClient = useQueryClient();
   const filters = useKanbanStore((s) => s.filters);
@@ -64,7 +50,7 @@ export function FiltersPanel() {
   const people = useTeamOptions(user?.id, isAdmin);
   const [tagInput, setTagInput] = useState(filters.tags.join(", "));
   const [saveName, setSaveName] = useState("");
-  const { data: places } = usePlaces(open);
+  const { data: places } = useFilterOptions(open);
 
   const activeCount = [
     filters.heatMin > 0,
@@ -193,7 +179,7 @@ export function FiltersPanel() {
               onChange={(e) => setFilters({ city: e.target.value })}
             >
               <option value="">All cities</option>
-              {(places?.cities ?? (filters.city ? [filters.city] : [])).map((c) => (
+              {(places?.cities.map((o) => o.name) ?? (filters.city ? [filters.city] : [])).map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
@@ -211,7 +197,7 @@ export function FiltersPanel() {
               onChange={(e) => setFilters({ niche: e.target.value })}
             >
               <option value="">All niches</option>
-              {(places?.niches ?? (filters.niche ? [filters.niche] : [])).map((n) => (
+              {(places?.niches.map((o) => o.name) ?? (filters.niche ? [filters.niche] : [])).map((n) => (
                 <option key={n} value={n}>
                   {n}
                 </option>

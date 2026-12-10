@@ -6,7 +6,7 @@ This guide walks you through setting up CityPulse CRM on your local machine for 
 
 Ensure you have the following installed on your machine:
 - **Python 3.11+**
-- **Node.js 20+**
+- **Node.js 22+**
 - **Docker & Docker Compose** (Optional, but recommended)
 - **Supabase Account** (The free tier is perfectly fine)
 
@@ -54,7 +54,7 @@ cp .env.example .env
 Create a `.env.local` file in the `frontend/` directory:
 ```bash
 cd frontend
-cp .env.local.example .env.local  # If the example file exists, else create manually
+cp .env.example .env.local
 ```
 
 **Required variables:**
@@ -127,18 +127,18 @@ npm run dev
 
 ## 5. First Login & Admin Access
 
-1. Open `http://localhost:3000` in your browser.
-2. Sign up for a new account.
-3. By default, new users get the `sales_rep` role. 
-4. **To become an Admin:**
-   - Go to your Supabase Dashboard -> **SQL Editor**.
-   - Run the following command (replace with your email):
-     ```sql
-     UPDATE auth.users
-     SET raw_app_meta_data = COALESCE(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'
-     WHERE email = 'your@email.com';
-     ```
-   - Log out and log back in to the CRM. You will now have access to admin panels, settings, and the ability to trigger new scrapes.
+Accounts are invite-only: there is no sign-up page.
+
+1. In the Supabase Dashboard turn off **Authentication → Sign In / Providers → Allow new users to sign up**.
+2. **Authentication → Users → Add user**, with your email and a password.
+3. In the **SQL Editor**, make that account an admin:
+   ```sql
+   UPDATE profiles SET role = 'admin' WHERE email = 'your@email.com';
+   UPDATE auth.users
+   SET raw_app_meta_data = COALESCE(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'
+   WHERE email = 'your@email.com';
+   ```
+4. Sign in at `http://localhost:3000`, set your name under **Account**, and invite everyone else from **Team**.
 
 ---
 
