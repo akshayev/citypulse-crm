@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { useKanbanStore } from "@/store/kanban-store";
 import { InstallPrompt, useInstallPromptVisible } from "@/components/shell/install-app";
 import { PushPrompt } from "./push-prompt";
+import { VisitsTodayCard } from "@/components/visits/visits-today-card";
 import { TodayRow } from "./today-row";
 import { TodaySession } from "./today-session";
 
@@ -107,6 +108,7 @@ export function TodayView() {
       </div>
 
       {installPrompt.visible ? <InstallPrompt onDismiss={installPrompt.dismiss} /> : <PushPrompt />}
+      <VisitsTodayCard />
 
       {isLoading ? (
         <div className="space-y-3" aria-label="Loading today's leads">

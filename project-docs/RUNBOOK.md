@@ -167,7 +167,29 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
   `public/splash/*.png` (regenerate for new iPhone sizes and add them to
   `splashScreens()` in `app/layout.tsx`).
 
-## 9. Team and assignment (Phase 5)
+## 9. Map and field visits (Phase 6)
+
+- **Map** (`/dashboard/map`): `map_leads()` returns the leads the caller can
+  see that have coordinates (won/lost only on request), with the Leads filters.
+  Tiles come from `tile.openstreetmap.org` under the OSM tile usage policy
+  (attribution shown; fine for a small team; for heavy use switch the
+  `TileLayer` URL in `components/map/lead-map.tsx` to a hosted provider).
+- **Plans** (`visit_stops`): one row per person, day (India date) and lead; at
+  most 25 a day, today to 30 days ahead. Adding a pool lead doesn't claim it;
+  if a teammate claims it first, it drops out of the plan ("taken by a
+  teammate"). **Best order** is nearest-first from the rep's location, then
+  2-opt, in the browser (`lib/visits/route.ts`). The route opens in Google
+  Maps, split into legs of 10 stops (Google takes 9 waypoints).
+- **Check-in** (`check_in_visit`): takes a fresh GPS fix, stores a `checkin`
+  activity with the distance to the shop's pin, and marks today's stop
+  visited. *Verified* = within 150 m (up to 300 m when the phone reports rough
+  accuracy); readings worse than 5 km are refused. A repeat within 10 minutes
+  returns the first check-in. Checking in claims a pool lead. With location
+  off, the rep can still log the visit (not verified).
+- **Privacy:** the rep's position is stored only at check-in, rounded to 5
+  decimals (about 1 m), on the lead's history. Nothing tracks reps otherwise.
+
+## 10. Team and assignment (Phase 5)
 
 - **Inviting.** Team → Invite teammate. Supabase emails a one-time link
   (`/auth/confirm` → `/welcome`, where they choose a password). If the email
@@ -205,7 +227,7 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
   `update profiles set role = 'admin', active = true where email = '…';`
   and `update auth.users set banned_until = null where email = '…';`.
 
-## 10. Common incidents
+## 11. Common incidents
 
 | Symptom | First checks | Likely fix |
 |---------|--------------|-----------|

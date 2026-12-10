@@ -6,8 +6,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
-import { MessageSquare, ArrowRightLeft, Sparkles, UserPlus, Phone, MessageCircle, MapPin, AlarmClock } from "lucide-react";
+import { MessageSquare, ArrowRightLeft, Sparkles, UserPlus, Phone, MessageCircle, MapPin, MapPinCheck, AlarmClock } from "lucide-react";
 import { followUpLabel } from "@/lib/leads/dates";
+import { formatDistance } from "@/lib/visits/geo";
 import { outcomeLabel, type Channel } from "@/lib/leads/outcomes";
 import { stageOf } from "@/lib/leads/stages";
 import { PITCH_LANGUAGES } from "@/lib/leads/use-pitch-stream";
@@ -19,7 +20,7 @@ import { useTeamOptions } from "@/lib/team/data";
 
 interface ActivityRow {
   id: string;
-  type: "note" | "status_change" | "pitch" | "assignment" | "snooze" | Channel;
+  type: "note" | "status_change" | "pitch" | "assignment" | "snooze" | "checkin" | Channel;
   content: string | null;
   meta: {
     outcome?: string;
@@ -30,6 +31,9 @@ interface ActivityRow {
     /** assignment: auto | admin | claim | release */
     via?: string;
     city?: string;
+    /** checkin: metres from the shop's map pin, and whether that counts as at the shop */
+    distance_m?: number | null;
+    verified?: boolean;
   } | null;
   created_by: string | null;
   created_at: string;
@@ -46,6 +50,7 @@ const ICONS = {
   whatsapp: MessageCircle,
   visit: MapPin,
   snooze: AlarmClock,
+  checkin: MapPinCheck,
 } as const;
 
 function assignmentTitle(a: ActivityRow, name: NameOf) {
@@ -65,6 +70,11 @@ function assignmentTitle(a: ActivityRow, name: NameOf) {
 /** Heading for an entry, e.g. "Call: No answer" or "New → Contacted". */
 function title(a: ActivityRow, name: NameOf) {
   if (a.type === "assignment") return assignmentTitle(a, name);
+  if (a.type === "checkin") {
+    const away = formatDistance(a.meta?.distance_m);
+    if (!away) return "Checked in";
+    return a.meta?.verified ? `Checked in · ${away} from the shop ✓` : `Checked in · ${away} from the shop (not at the pin)`;
+  }
   if (a.type === "snooze" && a.meta?.to) return `Snoozed to ${followUpLabel(a.meta.to)}`;
   if (a.type === "status_change" && a.meta?.from && a.meta?.to) {
     return `${stageOf(a.meta.from).label} → ${stageOf(a.meta.to).label}`;

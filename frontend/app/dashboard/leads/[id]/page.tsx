@@ -21,6 +21,7 @@ import {
   Star,
 } from "lucide-react";
 import { OwnerControl, useOwnerLabel } from "@/components/leads/owner-control";
+import { VisitControls } from "@/components/visits/visit-controls";
 import { FollowUpPicker } from "@/components/leads/follow-up-picker";
 import { HeatChip } from "@/components/leads/heat-chip";
 import { LeadActivity } from "@/components/leads/lead-activity";
@@ -165,6 +166,7 @@ function LeadView({ lead }: { lead: Lead }) {
               {lead.status !== "won" && lead.status !== "lost" && <FollowUpPicker lead={lead} />}
             </div>
             <OwnerControl lead={lead} />
+            <VisitControls lead={lead} />
             <Actions lead={lead} onLog={setLogging} className="hidden md:flex" />
           </div>
         </div>

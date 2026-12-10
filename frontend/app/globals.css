@@ -235,3 +235,42 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* =============================================================================
+   MAP (Leaflet)
+   ============================================================================= */
+.lead-map {
+  background: var(--muted);
+  font-family: var(--font-sans);
+  z-index: 0; /* keep Leaflet's panes under dialogs, sheets and the bottom nav */
+}
+.dark .lead-map .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
+}
+.lead-map .leaflet-control-attribution {
+  font-size: 10px;
+  background: color-mix(in srgb, var(--card) 85%, transparent);
+  color: var(--muted-foreground);
+}
+.lead-map .leaflet-control-attribution a {
+  color: var(--muted-foreground);
+}
+.plan-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: #0f766e;
+  color: #ffffff;
+  font: 600 13px/1 var(--font-sans);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+}
+.plan-pin-done {
+  background: #10b981;
+}
+.plan-pin-selected {
+  outline: 3px solid #0f172a;
+}

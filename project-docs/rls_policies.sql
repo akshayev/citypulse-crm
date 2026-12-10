@@ -380,3 +380,39 @@ AS $$
        AND is_member()
        AND (is_admin() OR p_assigned_to IS NULL OR p_assigned_to = auth.uid())
 $$;
+
+-- ==============================================================================
+-- PHASE 6 (supabase/migrations/20261214000000_visits.sql): visit plans.
+-- Each person sees and deletes their own stops; admins see everyone's.
+-- Adding, reordering and check-ins go through SECURITY DEFINER functions that
+-- check _can_work_lead(). map_leads() and visit_plan() run as the caller, so
+-- lead RLS applies to them.
+-- ==============================================================================
+CREATE TABLE IF NOT EXISTS visit_stops (
+    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     uuid NOT NULL DEFAULT auth.uid() REFERENCES profiles (id) ON DELETE CASCADE,
+    lead_id     uuid NOT NULL REFERENCES crm_leads (id) ON DELETE CASCADE,
+    plan_date   date NOT NULL DEFAULT _ist_today(),
+    position    integer NOT NULL DEFAULT 0,
+    visited_at  timestamptz,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (user_id, plan_date, lead_id)
+);
+CREATE INDEX IF NOT EXISTS idx_visit_stops_user_day ON visit_stops (user_id, plan_date, position);
+CREATE INDEX IF NOT EXISTS idx_visit_stops_lead ON visit_stops (lead_id);
+
+ALTER TABLE visit_stops ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS visit_stops_select ON visit_stops;
+CREATE POLICY visit_stops_select ON visit_stops
+    FOR SELECT TO authenticated
+    USING (((SELECT is_member()) AND user_id = (SELECT auth.uid())) OR (SELECT is_admin()));
+
+DROP POLICY IF EXISTS visit_stops_delete_own ON visit_stops;
+CREATE POLICY visit_stops_delete_own ON visit_stops
+    FOR DELETE TO authenticated
+    USING ((SELECT is_member()) AND user_id = (SELECT auth.uid()));
+
+REVOKE ALL ON visit_stops FROM anon, authenticated;
+GRANT SELECT, DELETE ON visit_stops TO authenticated;
+GRANT ALL ON visit_stops TO service_role;

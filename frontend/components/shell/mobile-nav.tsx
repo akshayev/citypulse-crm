@@ -8,8 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useRole } from "@/lib/hooks/use-role";
 import { cn } from "@/lib/utils";
-import { isNavActive } from "./nav-items";
-import { NAV_ITEMS } from "./nav-items";
+import { isNavActive, NAV_ITEMS, phonePrimary } from "./nav-items";
 import { ThemeSegmented } from "./theme-toggle";
 import { useInstallAction } from "./install-app";
 import { useSignOut } from "./use-sign-out";
@@ -22,8 +21,8 @@ export function MobileNav() {
   const [moreOpen, setMoreOpen] = useState(false);
   const installAction = useInstallAction();
 
-  const primary = NAV_ITEMS.filter((n) => n.group === "work" || (n.adminOnly && isAdmin));
-  const more = NAV_ITEMS.filter((n) => !primary.includes(n));
+  const primary = phonePrimary(isAdmin);
+  const more = NAV_ITEMS.filter((n) => !primary.includes(n) && (!n.adminOnly || isAdmin));
   const moreActive = more.some((n) => isNavActive(pathname, n.href));
 
   const tab =

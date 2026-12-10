@@ -26,6 +26,7 @@ export default function manifest(): MetadataRoute.Manifest {
     shortcuts: [
       { name: "Today", url: "/dashboard", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
       { name: "Leads", url: "/dashboard/leads", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "Today's visits", url: "/dashboard/map?plan=1", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
     ],
     screenshots: [
       { src: "/screenshots/today-phone.png", sizes: "780x1688", type: "image/png", form_factor: "narrow", label: "Today's follow-ups" },

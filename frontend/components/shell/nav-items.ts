@@ -1,4 +1,4 @@
-import { BarChart3, CalendarCheck, Radar, Settings, User, Users, UsersRound, type LucideIcon } from "lucide-react";
+import { BarChart3, CalendarCheck, MapPinned, Radar, Settings, User, Users, UsersRound, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   label: string;
@@ -8,10 +8,11 @@ export interface NavItem {
   adminOnly?: boolean;
 }
 
-/** Every page in the app. Items for later phases (Map) are added when their pages exist. */
+/** Every page in the app. */
 export const NAV_ITEMS: NavItem[] = [
   { label: "Today", href: "/dashboard", icon: CalendarCheck, group: "work" },
   { label: "Leads", href: "/dashboard/leads", icon: Users, group: "work" },
+  { label: "Map", href: "/dashboard/map", icon: MapPinned, group: "work" },
   { label: "Analytics", href: "/dashboard/analytics", icon: BarChart3, group: "work" },
   { label: "Scrapes", href: "/dashboard/scrapes", icon: Radar, group: "admin", adminOnly: true },
   { label: "Team", href: "/dashboard/users", icon: UsersRound, group: "admin", adminOnly: true },
@@ -29,6 +30,14 @@ export function isNavActive(pathname: string, href: string) {
 export function pageTitleFor(pathname: string) {
   if (pathname.startsWith("/dashboard/leads/")) return "Lead";
   return NAV_ITEMS.find((n) => isNavActive(pathname, n.href))?.label ?? "Dashboard";
+}
+
+/** Phone bottom bar: four pages plus More. Admins get Team instead of Analytics. */
+export function phonePrimary(isAdmin: boolean) {
+  const hrefs = isAdmin
+    ? ["/dashboard", "/dashboard/leads", "/dashboard/map", "/dashboard/users"]
+    : ["/dashboard", "/dashboard/leads", "/dashboard/map", "/dashboard/analytics"];
+  return hrefs.map((h) => NAV_ITEMS.find((n) => n.href === h)!);
 }
 
 export function visibleNav(isAdmin: boolean) {
