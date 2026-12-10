@@ -189,7 +189,35 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
 - **Privacy:** the rep's position is stored only at check-in, rounded to 5
   decimals (about 1 m), on the lead's history. Nothing tracks reps otherwise.
 
-## 10. Team and assignment (Phase 5)
+## 10. Sales analytics (Phase 7)
+
+- **Where the numbers come from:** `sales_stats(from, to, owner)` returns the
+  whole Analytics page in one call; `team_leaderboard(from, to)` ranks the
+  team. Both are `SECURITY DEFINER` and check the caller: reps always get
+  their own numbers, whatever they pass; admins get everyone, or one person.
+- **Rules** (also shown on the page under "How these numbers are counted"):
+  - Dates are India-time days, both ends included; the deltas compare with the
+    same number of days just before.
+  - A win or loss counts for the lead's **owner**, on the day it **closed**
+    (`closed_at`). Revenue is the deal value entered at Won.
+  - Calls, WhatsApp, visits and check-ins count for **whoever logged them**.
+  - Win rate = won ÷ (won + lost) of leads closed in the range.
+  - "Led somewhere" = an interested-type outcome, or one that moved the lead
+    past Contacted.
+  - The funnel takes the leads that came in during the range (created; for
+    one person, assigned to them) and the furthest stage each reached in its
+    history. Any logged contact counts as Contacted.
+- **Leaderboard sharing:** admins always see it. The **Show to reps** switch
+  on the leaderboard (`team_settings.leaderboard_visible`, off by default)
+  lets reps see it too. Names only; no emails.
+- **Scraping costs and health** (AI budget, pipeline runs, retry queue) moved
+  from Analytics to the bottom of the admin **Scrapes** page.
+- Ranges are limited to 400 days. If the page is slow with a lot of history,
+  check `EXPLAIN ANALYZE SELECT sales_stats(...)`; the range scans use
+  `idx_lead_activity_actor_time`, `idx_lead_activity_type_time` and
+  `idx_crm_leads_closed_at`.
+
+## 11. Team and assignment (Phase 5)
 
 - **Inviting.** Team → Invite teammate. Supabase emails a one-time link
   (`/auth/confirm` → `/welcome`, where they choose a password). If the email
@@ -227,7 +255,7 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
   `update profiles set role = 'admin', active = true where email = '…';`
   and `update auth.users set banned_until = null where email = '…';`.
 
-## 11. Common incidents
+## 12. Common incidents
 
 | Symptom | First checks | Likely fix |
 |---------|--------------|-----------|

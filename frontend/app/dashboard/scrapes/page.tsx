@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrapeHistory } from "@/components/jobs/scrape-history";
 import { DuplicatesReview } from "@/components/leads/duplicates-review";
+import { SystemHealth } from "@/components/jobs/system-health";
 import { useRole } from "@/lib/hooks/use-role";
 
 interface Usage {
@@ -74,6 +75,7 @@ export default function ScrapesPage() {
 
       <ScrapeHistory />
       <DuplicatesReview />
+      <SystemHealth />
     </div>
   );
 }

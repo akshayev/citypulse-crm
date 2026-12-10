@@ -162,4 +162,5 @@ The response also includes `serpapi_pagination.next`. Today the scraper fetches 
 | 4 Today queue + reminders | done — see `2026-12-12-phase4-today-queue-design.md` |
 | 5 Team: users, roles, assignment | done — see `2026-12-13-phase5-team-design.md` |
 | 6 Field visits + map | done — see `2026-12-14-phase6-map-visits-design.md` (also: installable full-screen app) |
-| 7–9 | not started (7 = Sales analytics) |
+| 7 Sales analytics | done — see `2026-12-15-phase7-sales-analytics-design.md` |
+| 8–9 | not started (8 = Pipeline reliability + scheduled scrapes) |

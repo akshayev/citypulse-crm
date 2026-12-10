@@ -66,7 +66,7 @@ CityPulse CRM is a **data-engineering portfolio project** that demonstrates a co
 - 📝 **Activity Timeline** — Per-lead notes and activity history
 - 🔍 **Saved Filters & Search** — Persistent filter presets across sessions
 - 📤 **CSV Export** — Export the current view (up to 5,000 leads)
-- 📈 **Analytics Dashboard** — Pipeline funnel visualization + FinOps budget meter
+- 📈 **Sales analytics** — Deals won, revenue (₹), win rate, average deal and days to close for any date range, each compared with the period before; how far leads get, win rate by heat score, why deals are lost, top cities and niches, and each rep's calls, WhatsApp messages, visits and check-ins. Reps see their own numbers; admins see everyone or one person, plus a team leaderboard they can choose to share with reps. Scraping costs and pipeline health are on the admin Scrapes page
 - 🛡️ **DNC Registry** — Do-Not-Contact compliance management in Settings
 
 ### Platform & Security
@@ -532,7 +532,7 @@ For full operational guidance, see the [Ops Runbook](project-docs/RUNBOOK.md).
 |-----------|-------------|
 | **Dead Letter Queue** | Failed scrape/clean/score tasks are enqueued in `dlq_tasks` and retried by a 60s background worker with exponential backoff (30s → 480s, max 5 retries). Retries never double-enqueue; quota exhaustion is terminal. |
 | **Provider Fallbacks** | Gemini → Groq (`openai/gpt-oss-120b`, free) on any LLM error/quota hit (a provider error that yields an empty stream is now treated as a failure so the fallback actually runs); SerpApi → Selenium (best-effort) on scraper failure. |
-| **FinOps Quotas** | Atomic Postgres RPCs cap Gemini calls and scraper runs per day. The Analytics page shows a live budget meter. |
+| **FinOps Quotas** | Atomic Postgres RPCs cap Gemini calls and scraper runs per day. The Scrapes page (admins) shows a live budget meter. |
 | **Data Quality Gates** | Rows failing Silver/Gold Pydantic contracts are quarantined, never promoted downstream. |
 | **Pipeline Concurrency** | Bounded to 3 simultaneous pipelines with per-stage timeouts (scrape: 180s, clean: 180s, score: 900s). |
 | **Graceful Shutdown** | In-flight pipeline runs are marked `failed` on restart so the UI doesn't show stuck jobs. |

@@ -51,6 +51,18 @@
   --stage-negotiating: rgba(99, 102, 241, 0.08);
   --stage-won: rgba(16, 185, 129, 0.08);
   --stage-lost: rgba(113, 113, 122, 0.08);
+
+  /* Analytics charts (checked with the dataviz palette validator, light and dark) */
+  --viz-accent: #0d9488;
+  --viz-grid: #e4e4e7;
+  --viz-series-1: #257de0;
+  --viz-series-2: #f47230;
+  --viz-series-3: #00b894;
+  --viz-stage-new: #2563eb;
+  --viz-stage-contacted: #f59e0b;
+  --viz-stage-interested: #7c3aed;
+  --viz-stage-proposal: #06b6d4;
+  --viz-stage-negotiating: #4f46e5;
 }
 
 .dark {
@@ -91,6 +103,17 @@
   --stage-negotiating: rgba(99, 102, 241, 0.1);
   --stage-won: rgba(16, 185, 129, 0.1);
   --stage-lost: rgba(161, 161, 170, 0.08);
+
+  --viz-accent: #0d9488;
+  --viz-grid: #27272a;
+  --viz-series-1: #338ced;
+  --viz-series-2: #e76624;
+  --viz-series-3: #00a888;
+  --viz-stage-new: #2563eb;
+  --viz-stage-contacted: #d97706;
+  --viz-stage-interested: #7c3aed;
+  --viz-stage-proposal: #0891b2;
+  --viz-stage-negotiating: #4f46e5;
 }
 
 @theme inline {

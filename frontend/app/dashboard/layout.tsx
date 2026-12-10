@@ -45,16 +45,28 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     }
   }, [user, signOut]);
 
-  // ?owner=me (from a "new leads for you" notification): apply once, then drop it.
+  // One-off filters in the URL, applied once and then dropped:
+  //   ?owner=me      from a "new leads for you" notification
+  //   ?city= / ?niche=  from a row on Analytics (replaces the current filters)
   const urlOwner = searchParams.get("owner");
+  const urlCity = searchParams.get("city");
+  const urlNiche = searchParams.get("niche");
   useEffect(() => {
-    if (urlOwner !== "me" || pathname !== "/dashboard/leads") return;
-    useKanbanStore.getState().setFilters({ owner: "me" });
+    if (pathname !== "/dashboard/leads") return;
+    if (urlOwner !== "me" && urlCity === null && urlNiche === null) return;
+    const store = useKanbanStore.getState();
+    if (urlCity !== null || urlNiche !== null) {
+      store.resetFilters();
+      store.setFilters({ city: urlCity ?? "", niche: urlNiche ?? "" });
+    }
+    if (urlOwner === "me") store.setFilters({ owner: "me" });
     const params = new URLSearchParams(window.location.search);
     params.delete("owner");
+    params.delete("city");
+    params.delete("niche");
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname);
-  }, [urlOwner, pathname, router]);
+  }, [urlOwner, urlCity, urlNiche, pathname, router]);
 
   // URL → store: only when the URL's ?q changes from OUTSIDE (page load, back/forward).
   // Values we wrote ourselves (writtenQ) are ignored, otherwise a slow router.replace

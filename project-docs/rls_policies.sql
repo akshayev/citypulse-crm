@@ -416,3 +416,29 @@ CREATE POLICY visit_stops_delete_own ON visit_stops
 REVOKE ALL ON visit_stops FROM anon, authenticated;
 GRANT SELECT, DELETE ON visit_stops TO authenticated;
 GRANT ALL ON visit_stops TO service_role;
+
+-- ==============================================================================
+-- PHASE 7 (supabase/migrations/20261215000000_sales_analytics.sql): team settings.
+-- Members read the one settings row; only set_leaderboard_visible() (admins)
+-- changes it. sales_stats() and team_leaderboard() are SECURITY DEFINER and
+-- scope the numbers themselves: reps get their own, the leaderboard needs an
+-- admin or the shared switch.
+-- ==============================================================================
+CREATE TABLE IF NOT EXISTS team_settings (
+    id                  boolean PRIMARY KEY DEFAULT true CHECK (id),
+    leaderboard_visible boolean NOT NULL DEFAULT false,
+    updated_at          timestamptz NOT NULL DEFAULT now(),
+    updated_by          uuid REFERENCES profiles(id) ON DELETE SET NULL
+);
+INSERT INTO team_settings (id) VALUES (true) ON CONFLICT (id) DO NOTHING;
+
+ALTER TABLE team_settings ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS team_settings_select ON team_settings;
+CREATE POLICY team_settings_select ON team_settings
+    FOR SELECT TO authenticated
+    USING ((SELECT is_member()));
+
+-- Changed only through set_leaderboard_visible().
+REVOKE ALL ON team_settings FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON team_settings TO authenticated;
+GRANT ALL ON team_settings TO service_role;

@@ -2,339 +2,148 @@
 
 export const dynamic = "force-dynamic";
 
+import { useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { useQuery } from "@tanstack/react-query";
-import { useRole } from "@/lib/hooks/use-role";
-import { useLeadCounts } from "@/lib/leads/data";
-import { STAGES } from "@/lib/leads/stages";
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { useTeamOptions } from "@/lib/team/data";
+import { useSalesStats, useTeamSettings } from "@/lib/analytics/data";
+import { formatRange, istToday, rangeFromParams, type DateRange } from "@/lib/analytics/range";
 import {
-  BarChart3,
-  Flame,
-  Users,
-  Zap,
-  TrendingUp,
-  AlertTriangle,
-  Activity,
-} from "lucide-react";
+  BandsCard,
+  BreakdownCard,
+  CountingRules,
+  EffortCard,
+  FunnelCard,
+  LostReasonsCard,
+  RangeToolbar,
+  ResultsTrend,
+  StatTiles,
+} from "@/components/analytics/sections";
+import { Leaderboard } from "@/components/analytics/leaderboard";
+import { cn } from "@/lib/utils";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Analytics (cost/quota/pipeline-health blocks are admin-only)
- * Shows total leads, leads by status, API usage, and budget meter.
+ * Sales analytics. Reps see their own numbers; admins see everyone or one
+ * person. The range and person live in the URL (?from=&to=&who=).
  */
 export default function AnalyticsPage() {
-  const { isAdmin } = useRole();
-  // Counted in the database, so totals stay right past any row limit.
-  const {
-    data: stageCounts = [],
-    byStatus,
-    total: totalLeads,
-    isError: leadsError,
-    refetch: refetchLeads,
-  } = useLeadCounts();
+  const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const { user: me, loading: meLoading } = useCurrentUser();
+  const isAdmin = me?.role === "admin";
+  const [today] = useState(() => istToday());
 
-  // Fetch API usage
-  const { data: usage } = useQuery({
-    enabled: isAdmin,
-    queryKey: ["api-usage"],
-    queryFn: async () => {
-      const res = await fetch("/api/usage");
-      if (!res.ok) return null;
-      return res.json();
-    },
-    refetchInterval: 30000,
-  });
+  const range = useMemo(() => rangeFromParams(search.get("from"), search.get("to"), today), [search, today]);
+  const whoParam = search.get("who");
+  const who = isAdmin && whoParam && UUID.test(whoParam) ? whoParam : "all";
+  const owner = isAdmin ? (who === "all" ? null : who) : (me?.id ?? null);
 
-  // Pipeline observability metrics (funnel, cost, provider split)
-  const { data: metrics } = useQuery({
-    enabled: isAdmin,
-    queryKey: ["pipeline-metrics"],
-    queryFn: async () => {
-      const res = await fetch("/api/metrics");
-      if (!res.ok) return null;
-      return res.json();
-    },
-    refetchInterval: 30000,
-  });
+  const people = useTeamOptions(me?.id, isAdmin);
+  const peopleNames = useMemo(() => new Map(people.map((p) => [p.id, p.label])), [people]);
+  const personName = isAdmin
+    ? who === "all"
+      ? null
+      : (people.find((p) => p.id === who)?.label ?? "this person")
+    : "you";
 
-  // Dead-letter queue health
-  const { data: dlq } = useQuery({
-    enabled: isAdmin,
-    queryKey: ["dlq-status"],
-    queryFn: async () => {
-      const res = await fetch("/api/dlq/status");
-      if (!res.ok) return null;
-      return res.json();
-    },
-    refetchInterval: 30000,
-  });
+  const stats = useSalesStats(range, owner, !!me);
+  const settings = useTeamSettings();
+  const shared = !!settings.data?.leaderboard_visible;
 
-  const wonLeads = byStatus.won ?? 0;
-  const lostLeads = byStatus.lost ?? 0;
-  const avgHeatScore =
-    totalLeads > 0
-      ? Math.round(stageCounts.reduce((sum, c) => sum + c.avg_heat * c.n, 0) / totalLeads)
-      : 0;
+  const setParams = (patch: Record<string, string | null>) => {
+    const p = new URLSearchParams(search.toString());
+    for (const [k, v] of Object.entries(patch)) {
+      if (v == null) p.delete(k);
+      else p.set(k, v);
+    }
+    const qs = p.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+  const onRange = (r: DateRange) => setParams({ from: r.from, to: r.to });
+  const onWho = (id: string) => setParams({ who: id === "all" ? null : id });
 
-  const geminiUsage = usage?.gemini_calls || 0;
-  const geminiLimit = usage?.gemini_limit || 50;
-  const geminiPercent = Math.round((geminiUsage / geminiLimit) * 100);
+  const data = stats.data;
+  const refreshing = stats.isPlaceholderData && stats.isFetching;
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <p className="text-sm text-muted-foreground">Overview of your CRM performance and API usage.</p>
-
-      {leadsError && (
-        <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-4 text-sm text-muted-foreground flex items-center justify-between">
-          <span>Couldn&apos;t load lead statistics, so the numbers below may be wrong.</span>
-          <Button variant="outline" size="sm" onClick={() => refetchLeads()}>Retry</Button>
-        </div>
-      )}
-
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          icon={Users}
-          label="Total Leads"
-          value={totalLeads}
-          color="text-info"
-        />
-        <StatCard
-          icon={Flame}
-          label="Avg Heat Score"
-          value={avgHeatScore}
-          color="text-warning"
-        />
-        <StatCard
-          icon={TrendingUp}
-          label="Won Deals"
-          value={wonLeads}
-          color="text-success"
-        />
-        <StatCard
-          icon={AlertTriangle}
-          label="Lost"
-          value={lostLeads}
-          color="text-destructive"
+    <div className="mx-auto max-w-7xl animate-fade-in space-y-4" data-testid="analytics-page">
+      <div className="space-y-3">
+        <p className="text-sm text-muted-foreground" data-testid="analytics-scope">
+          {meLoading
+            ? " "
+            : isAdmin
+              ? who === "all"
+                ? `The whole team, ${formatRange(range, today)}.`
+                : `${personName}'s numbers, ${formatRange(range, today)}.`
+              : `Your numbers, ${formatRange(range, today)}.`}
+        </p>
+        <RangeToolbar
+          range={range}
+          today={today}
+          onRange={onRange}
+          people={isAdmin ? people.map((p) => ({ id: p.id, label: p.isMe ? `${p.label} (you)` : p.label })) : undefined}
+          who={who}
+          onWho={onWho}
         />
       </div>
 
-      {/* Pipeline Breakdown */}
-      <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6">
-        <h2 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
-          <BarChart3 className="w-4 h-4 text-primary" />
-          Pipeline Breakdown
-        </h2>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-7">
-          {STAGES.map((stage) => (
-            <PipelineBar
-              key={stage.id}
-              label={stage.label}
-              count={byStatus[stage.id] ?? 0}
-              total={totalLeads}
-              color={stage.dot}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* Cost, quota and pipeline health are admin-only (engineering detail). */}
-      {isAdmin && (
-        <>
-      {/* API Usage / FinOps Budget Meter */}
-      <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6">
-        <h2 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
-          <Zap className="w-4 h-4 text-primary" />
-          API Budget (Today)
-        </h2>
-
-        <div className="space-y-4">
-          {/* Gemini Usage */}
-          <div>
-            <div className="flex justify-between text-xs mb-1.5">
-              <span className="text-muted-foreground">Gemini AI Calls</span>
-              <span className="text-foreground font-mono">
-                {geminiUsage}/{geminiLimit}
-              </span>
-            </div>
-            <div className="h-2.5 bg-muted/50 rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  geminiPercent >= 90
-                    ? "bg-destructive"
-                    : geminiPercent >= 70
-                    ? "bg-warning"
-                    : "bg-primary"
-                }`}
-                style={{ width: `${Math.min(geminiPercent, 100)}%` }}
-              />
-            </div>
-            {geminiPercent >= 90 && (
-              <p className="text-xs text-destructive mt-1.5 flex items-center gap-1">
-                <AlertTriangle className="w-3 h-3" />
-                {geminiPercent >= 100
-                  ? "Quota exhausted — AI features disabled"
-                  : "Approaching daily limit"}
-              </p>
-            )}
+      {stats.isError && !data ? (
+        <Card className="flex-row items-center justify-between gap-3 p-4 text-sm text-muted-foreground">
+          <span>Couldn&apos;t load the numbers. {stats.error instanceof Error ? stats.error.message : ""}</span>
+          <Button variant="outline" size="sm" onClick={() => stats.refetch()}>
+            Retry
+          </Button>
+        </Card>
+      ) : !data ? (
+        <div className="space-y-4" aria-busy="true" aria-label="Loading analytics">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+            {Array.from({ length: 6 }, (_, i) => (
+              <Skeleton key={i} className="h-28" />
+            ))}
           </div>
-
-          {/* Scraper Usage */}
-          <div>
-            <div className="flex justify-between text-xs mb-1.5">
-              <span className="text-muted-foreground">Scraper Runs</span>
-              <span className="text-foreground font-mono">
-                {usage?.scraper_runs || 0}/{usage?.scraper_limit || 20}
-              </span>
-            </div>
-            <div className="h-2.5 bg-muted/50 rounded-full overflow-hidden">
-              <div
-                className="h-full rounded-full bg-primary transition-all duration-500"
-                style={{
-                  width: `${Math.min(
-                    ((usage?.scraper_runs || 0) / (usage?.scraper_limit || 20)) *
-                      100,
-                    100
-                  )}%`,
-                }}
-              />
-            </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Skeleton className="h-64" />
+            <Skeleton className="h-64" />
           </div>
         </div>
-      </div>
-
-      {/* Pipeline Health / Observability (last N days) */}
-      <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6">
-        <h2 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
-          <Activity className="w-4 h-4 text-primary" />
-          Pipeline Health (last {metrics?.window_days ?? 30} days)
-        </h2>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-          <MiniStat
-            label="Pipeline Runs"
-            value={`${metrics?.totals?.runs ?? 0}`}
-            sub={`${metrics?.totals?.runs_failed ?? 0} failed`}
-          />
-          <MiniStat
-            label="Bronze → Silver"
-            value={`${metrics?.funnel?.bronze_to_silver_pct ?? 0}%`}
-            sub={`${metrics?.totals?.silver ?? 0} / ${metrics?.totals?.bronze ?? 0}`}
-          />
-          <MiniStat
-            label="Silver → Gold"
-            value={`${metrics?.funnel?.silver_to_gold_pct ?? 0}%`}
-            sub={`${metrics?.totals?.gold ?? 0} leads`}
-          />
-          <MiniStat
-            label="LLM Cost"
-            value={`$${(Number(metrics?.totals?.llm_cost_usd) || 0).toFixed(4)}`}
-            sub={`$${metrics?.cost_per_1k_leads_usd ?? 0} / 1k leads`}
-          />
-          <MiniStat
-            label="Gemini / Groq"
-            value={`${metrics?.provider_split?.gemini_pct ?? 0}% / ${metrics?.provider_split?.groq_pct ?? 0}%`}
-            sub={`${metrics?.totals?.gemini_calls ?? 0} + ${metrics?.totals?.groq_calls ?? 0} calls`}
-          />
-        </div>
-        <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
-          <span>
-            DNC blocked:{" "}
-            <b className="text-foreground">{metrics?.totals?.blocked ?? 0}</b>
-          </span>
-          <span>
-            DQ rejected:{" "}
-            <b className="text-foreground">{metrics?.totals?.dq_failed ?? 0}</b>
-          </span>
-          <span>
-            DLQ pending:{" "}
-            <b className="text-warning">{dlq?.by_status?.pending ?? 0}</b>
-          </span>
-          <span>
-            DLQ retrying:{" "}
-            <b className="text-info">{dlq?.by_status?.retrying ?? 0}</b>
-          </span>
-          <span>
-            DLQ failed: <b className="text-destructive">{dlq?.by_status?.failed ?? 0}</b>
-          </span>
-          <span>
-            DLQ resolved:{" "}
-            <b className="text-success">{dlq?.by_status?.resolved ?? 0}</b>
-          </span>
-        </div>
-      </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function MiniStat({
-  label,
-  value,
-  sub,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-}) {
-  return (
-    <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-4">
-      <p className="text-lg font-bold text-foreground">{value}</p>
-      <p className="text-xs text-muted-foreground">{label}</p>
-      {sub && <p className="text-[10px] text-muted-foreground mt-0.5">{sub}</p>}
-    </div>
-  );
-}
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  color,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: number;
-  color: string;
-}) {
-  return (
-    <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-5">
-      <div className="flex items-center gap-3">
-        <div className={`p-2 rounded-lg bg-muted/50 ${color}`}>
-          <Icon className="w-4 h-4" />
-        </div>
-        <div>
-          <p className="text-2xl font-bold text-foreground">{value}</p>
-          <p className="text-xs text-muted-foreground">{label}</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PipelineBar({
-  label,
-  count,
-  total,
-  color,
-}: {
-  label: string;
-  count: number;
-  total: number;
-  color: string;
-}) {
-  const percent = total > 0 ? Math.round((count / total) * 100) : 0;
-
-  return (
-    <div className="text-center">
-      <p className="text-lg font-bold text-foreground">{count}</p>
-      <p className="text-xs text-muted-foreground mb-2">{label}</p>
-      <div className="h-1.5 bg-muted/50 rounded-full overflow-hidden">
+      ) : (
         <div
-          className={`h-full rounded-full ${color} transition-all duration-500`}
-          style={{ width: `${percent}%` }}
+          className={cn("space-y-4 transition-opacity", refreshing && "opacity-60")}
+          aria-busy={refreshing || undefined}
+        >
+          <StatTiles cur={data.kpis.current} prev={data.kpis.previous} range={range} today={today} />
+          <div className="grid gap-4 lg:grid-cols-2">
+            <ResultsTrend stats={data} today={today} />
+            <FunnelCard stats={data} personName={personName} />
+          </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <BandsCard stats={data} />
+            <LostReasonsCard stats={data} />
+          </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <BreakdownCard stats={data} />
+            <EffortCard stats={data} today={today} />
+          </div>
+        </div>
+      )}
+
+      {me && (isAdmin || shared) && (
+        <Leaderboard
+          range={range}
+          isAdmin={isAdmin}
+          meId={me.id}
+          sharedWithReps={shared}
+          names={isAdmin ? peopleNames : undefined}
         />
-      </div>
-      <p className="text-xs text-muted-foreground mt-1">{percent}%</p>
+      )}
+
+      <CountingRules />
     </div>
   );
 }
