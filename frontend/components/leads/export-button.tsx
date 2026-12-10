@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { rowsToCsv, downloadCsv } from "@/lib/csv";
-import { searchLeads } from "@/lib/leads/data";
+import { createClient } from "@/lib/supabase/client";
+import { useRole } from "@/lib/hooks/use-role";
 import { lostReasonLabel, outcomeLabel } from "@/lib/leads/outcomes";
 import { stageOf } from "@/lib/leads/stages";
 import type { Lead } from "@/lib/leads/types";
@@ -34,25 +35,29 @@ const HEADERS = [
 ];
 
 const EXPORT_LIMIT = 5000;
-const PAGE = 200;
 
-/** Exports the current view (same search, filters and sort) to CSV. */
+/**
+ * Admins: export the current view (same search, filters and sort) to CSV.
+ * export_leads checks the role and records the export in the audit log in the
+ * same call, so no export goes unrecorded (Phase 9).
+ */
 export function ExportButton() {
+  const { isAdmin } = useRole();
   const filters = useLeadFilters();
   const sort = useKanbanStore((s) => s.sortMode);
   const [busy, setBusy] = useState(false);
+  if (!isAdmin) return null;
 
   async function handleExport() {
     setBusy(true);
     try {
-      const leads: Lead[] = [];
-      let total = 0;
-      do {
-        const page = await searchLeads({ ...filters, sort, limit: PAGE, offset: leads.length });
-        total = page.total || total;
-        if (page.leads.length === 0) break;
-        leads.push(...page.leads);
-      } while (leads.length < Math.min(total, EXPORT_LIMIT));
+      const { heatMin, ...rest } = filters;
+      const { data, error } = await createClient().rpc("export_leads", {
+        p: { ...rest, heat_min: heatMin, sort },
+        p_limit: EXPORT_LIMIT,
+      });
+      if (error) throw new Error(error.message);
+      const leads = (data ?? []) as Lead[];
 
       if (leads.length === 0) {
         toast.info("No leads match this view.");
@@ -84,7 +89,7 @@ export function ExportButton() {
 
       const stamp = new Date().toISOString().slice(0, 10);
       downloadCsv(`citypulse-leads-${stamp}.csv`, rowsToCsv(HEADERS, rows));
-      const capped = total > leads.length ? ` (first ${leads.length} of ${total})` : "";
+      const capped = leads.length >= EXPORT_LIMIT ? ` (the first ${EXPORT_LIMIT})` : "";
       toast.success(`Exported ${leads.length} leads${capped}.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Export failed.");
@@ -94,7 +99,12 @@ export function ExportButton() {
   }
 
   return (
-    <Button variant="outline" onClick={handleExport} disabled={busy}>
+    <Button
+      variant="outline"
+      onClick={handleExport}
+      disabled={busy}
+      title="Download the leads in this view as a CSV file. Exports are recorded in the audit log."
+    >
       {busy ? <Spinner /> : <Download className="size-4" />}
       Export CSV
     </Button>

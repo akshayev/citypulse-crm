@@ -608,3 +608,11 @@ def test_dlq_clean_retry_failure_stops(mocker):
     res = asyncio.run(main._retry_clean_pipeline({"scrape_id": "s1"}))
     assert res["status"] == "error"
     score.assert_not_awaited()
+
+
+def test_cleaner_maps_raw_source_to_shop_source():
+    from backend.ai_pipeline import cleaner
+
+    assert cleaner._SOURCES["serpapi"] == "google_maps"
+    assert cleaner._SOURCES["selenium_fallback"] == "google_maps_browser"
+    assert cleaner._SOURCES["duplicate_review"] == "duplicate_review"

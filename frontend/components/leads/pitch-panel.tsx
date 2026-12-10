@@ -11,6 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { createClient } from "@/lib/supabase/client";
 import { waLink } from "@/lib/leads/contact";
+import { useContactGuard } from "./contact-guard";
 import type { Lead } from "@/lib/leads/types";
 import { PITCH_LANGUAGES, languageOf, usePitchStream, type PitchLanguage } from "@/lib/leads/use-pitch-stream";
 
@@ -18,7 +19,19 @@ import { PITCH_LANGUAGES, languageOf, usePitchStream, type PitchLanguage } from 
  * The outreach message: generate it in a language, edit it, then send it
  * yourself from WhatsApp (one lead at a time, never automated).
  */
-export function PitchPanel({ lead, onSent }: { lead: Lead; onSent: () => void }) {
+export function PitchPanel({
+  lead,
+  onSent,
+  attempts,
+  dnc,
+}: {
+  lead: Lead;
+  onSent: () => void;
+  /** Calls + WhatsApp in the team's window (Phase 9 contact cap). */
+  attempts?: number;
+  dnc?: boolean;
+}) {
+  const { guard, dialog: contactDialog } = useContactGuard();
   const queryClient = useQueryClient();
   const [language, setLanguage] = useState<PitchLanguage>(() => languageOf(lead.pitch_script ?? ""));
   const [text, setText] = useState(lead.pitch_script ?? "");
@@ -105,16 +118,30 @@ export function PitchPanel({ lead, onSent }: { lead: Lead; onSent: () => void })
       )}
 
       <div className="flex flex-wrap gap-2">
-        {wa && text.trim() ? (
+        {dnc ? (
+          <Button size="sm" disabled title="On the Do-Not-Contact list">
+            <MessageCircle className="size-3.5" /> Send on WhatsApp
+          </Button>
+        ) : wa && text.trim() ? (
           <Button asChild size="sm">
             <a
               href={wa}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => {
-                if (dirty) void save(text);
-                onSent();
-              }}
+              onClick={(e) =>
+                guard({
+                  event: e,
+                  name: lead.cleaned_shops?.shop_name || "this business",
+                  attempts,
+                  dnc,
+                  href: wa,
+                  external: true,
+                  onProceed: () => {
+                    if (dirty) void save(text);
+                    onSent();
+                  },
+                })
+              }
             >
               <MessageCircle className="size-3.5" /> Send on WhatsApp
             </a>
@@ -134,6 +161,7 @@ export function PitchPanel({ lead, onSent }: { lead: Lead; onSent: () => void })
           </Button>
         )}
       </div>
+      {contactDialog}
     </Card>
   );
 }

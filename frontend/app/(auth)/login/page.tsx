@@ -189,6 +189,11 @@ export default function LoginPage() {
         <p className="text-center text-muted-foreground text-sm mt-6">
           New here? Ask your admin for an invite.
         </p>
+        <p className="text-center text-xs mt-3">
+          <Link href="/privacy" className="text-muted-foreground underline underline-offset-2 hover:text-foreground">
+            Privacy notice
+          </Link>
+        </p>
     </AuthCard>
   );
 }

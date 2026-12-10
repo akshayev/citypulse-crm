@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { format } from "date-fns";
 import {
   ArrowLeft,
+  Ban,
   Calendar,
   Clock,
   ExternalLink,
@@ -21,6 +22,10 @@ import {
   Star,
 } from "lucide-react";
 import { OwnerControl, useOwnerLabel } from "@/components/leads/owner-control";
+import { useContactGuard } from "@/components/leads/contact-guard";
+import { ForgetBusiness } from "@/components/leads/forget-business";
+import { SOURCE_LABEL, attemptsLabel, overContactCap, useLeadCompliance, type LeadCompliance } from "@/lib/compliance";
+import { useRole } from "@/lib/hooks/use-role";
 import { VisitControls } from "@/components/visits/visit-controls";
 import { FollowUpPicker } from "@/components/leads/follow-up-picker";
 import { HeatChip } from "@/components/leads/heat-chip";
@@ -62,15 +67,42 @@ function BackLink() {
 }
 
 /** Call / WhatsApp / Directions / Log. Calling or messaging opens the outcome form for later. */
-function Actions({ lead, onLog, className }: { lead: Lead; onLog: (c: Channel) => void; className?: string }) {
+function Actions({
+  lead,
+  compliance,
+  onLog,
+  className,
+}: {
+  lead: Lead;
+  compliance: LeadCompliance | null | undefined;
+  onLog: (c: Channel) => void;
+  className?: string;
+}) {
   const shop = lead.cleaned_shops;
   const wa = waLink(shop?.phone);
   const grow = "flex-1 md:flex-none";
+  const { guard, dialog } = useContactGuard();
+  const dnc = !!compliance?.dnc;
+  const name = shop?.shop_name || "this business";
+  const check = (e: React.MouseEvent, href: string, channel: "call" | "whatsapp") =>
+    guard({
+      event: e,
+      name,
+      attempts: compliance?.recent_attempts,
+      dnc,
+      href,
+      external: channel === "whatsapp",
+      onProceed: () => onLog(channel),
+    });
   return (
     <div className={cn("flex gap-2", className)} data-testid="lead-actions">
-      {shop?.phone ? (
+      {dnc ? (
+        <Button size="sm" className={grow} disabled title="On the Do-Not-Contact list">
+          <Ban className="size-3.5" /> Do not contact
+        </Button>
+      ) : shop?.phone ? (
         <Button asChild size="sm" className={grow}>
-          <a href={telLink(shop.phone)} onClick={() => onLog("call")}>
+          <a href={telLink(shop.phone)} onClick={(e) => check(e, telLink(shop.phone!), "call")}>
             <Phone className="size-3.5" /> Call
           </a>
         </Button>
@@ -79,9 +111,9 @@ function Actions({ lead, onLog, className }: { lead: Lead; onLog: (c: Channel) =
           <Phone className="size-3.5" /> Call
         </Button>
       )}
-      {wa ? (
+      {dnc ? null : wa ? (
         <Button asChild size="sm" variant="secondary" className={grow}>
-          <a href={wa} target="_blank" rel="noopener noreferrer" onClick={() => onLog("whatsapp")}>
+          <a href={wa} target="_blank" rel="noopener noreferrer" onClick={(e) => check(e, wa, "whatsapp")}>
             <MessageCircle className="size-3.5" /> WhatsApp
           </a>
         </Button>
@@ -100,7 +132,27 @@ function Actions({ lead, onLog, className }: { lead: Lead; onLog: (c: Channel) =
       <Button size="sm" variant="outline" className={grow} onClick={() => onLog("call")}>
         <NotebookPen className="size-3.5" /> Log
       </Button>
+      {dialog}
     </div>
+  );
+}
+
+/** "Found on Google Maps on 3 Dec 2026 · scrape of salons in Kochi by Asha". */
+function SourceLine({ lead, compliance }: { lead: Lead; compliance: LeadCompliance | null | undefined }) {
+  const when = compliance?.first_seen_at ?? lead.created_at;
+  const where = SOURCE_LABEL[compliance?.source ?? ""] ?? "Google Maps";
+  const run = compliance?.run;
+  return (
+    <span data-testid="lead-source">
+      Found on {where} on {format(new Date(when), "d MMM yyyy")}
+      {run?.niche && run.city && (
+        <span className="font-normal text-muted-foreground">
+          {" "}
+          · {run.trigger === "schedule" ? "scheduled scrape" : "scrape"} of {run.niche} in {run.city}
+        </span>
+      )}
+      {compliance?.first_seen_by && <span className="font-normal text-muted-foreground"> by {compliance.first_seen_by}</span>}
+    </span>
   );
 }
 
@@ -116,6 +168,9 @@ function LeadView({ lead }: { lead: Lead }) {
   const shop = lead.cleaned_shops;
   const name = shop?.shop_name || "Unknown business";
   const owner = useOwnerLabel(lead);
+  const { isAdmin } = useRole();
+  const { data: compliance } = useLeadCompliance(lead.id);
+  const attempts = compliance?.recent_attempts ?? 0;
 
   // The board's "AI pitch" button links to #pitch.
   useEffect(() => {
@@ -167,9 +222,43 @@ function LeadView({ lead }: { lead: Lead }) {
             </div>
             <OwnerControl lead={lead} />
             <VisitControls lead={lead} />
-            <Actions lead={lead} onLog={setLogging} className="hidden md:flex" />
+            {compliance && attempts > 0 && (
+              <p
+                data-testid="attempts-chip"
+                className={cn(
+                  "w-fit rounded-full border px-2.5 py-0.5 text-xs",
+                  overContactCap(attempts, compliance.contact_cap)
+                    ? "border-amber-500/40 bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300"
+                    : "text-muted-foreground"
+                )}
+              >
+                {attemptsLabel(attempts, compliance.contact_window_days)}
+              </p>
+            )}
+            <Actions lead={lead} compliance={compliance} onLog={setLogging} className="hidden md:flex" />
           </div>
         </div>
+        {compliance?.dnc && (
+          <p
+            role="status"
+            data-testid="dnc-banner"
+            className="flex items-start gap-2 rounded-lg border border-destructive/40 px-3 py-2 text-sm"
+          >
+            <Ban className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+            <span>
+              <span className="font-medium">Do not contact.</span>{" "}
+              <span className="text-muted-foreground">
+                {compliance.dnc_reason || "This business is on the Do-Not-Contact list."} Calls and messages are turned off.
+              </span>
+            </span>
+          </p>
+        )}
+        {compliance?.anonymised_at && (
+          <p className="rounded-lg border bg-muted/50 px-3 py-2 text-sm text-muted-foreground" data-testid="anonymised-note">
+            Contact details and notes were removed on {format(new Date(compliance.anonymised_at), "d MMM yyyy")}, a year
+            after this lead was lost.
+          </p>
+        )}
         {lead.status === "lost" && (
           <p className="rounded-lg border bg-muted/50 px-3 py-2 text-sm">
             Lost: <span className="font-medium">{lostReasonLabel(lead.lost_reason)}</span>
@@ -185,15 +274,25 @@ function LeadView({ lead }: { lead: Lead }) {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div className="space-y-4">
-          <PitchPanel key={lead.id} lead={lead} onSent={() => setLogging("whatsapp")} />
+          <PitchPanel
+            key={lead.id}
+            lead={lead}
+            onSent={() => setLogging("whatsapp")}
+            attempts={compliance?.recent_attempts}
+            dnc={compliance?.dnc}
+          />
 
           <Card className="gap-4 p-4">
             <h2 className="text-base font-semibold">Contact</h2>
             {shop?.phone && (
               <InfoRow icon={Phone} label="Phone">
-                <a href={telLink(shop.phone)} className="hover:text-primary">
-                  {formatPhone(shop.phone)}
-                </a>
+                {compliance?.dnc ? (
+                  formatPhone(shop.phone)
+                ) : (
+                  <a href={telLink(shop.phone)} className="hover:text-primary">
+                    {formatPhone(shop.phone)}
+                  </a>
+                )}
               </InfoRow>
             )}
             {shop?.website && (
@@ -223,11 +322,11 @@ function LeadView({ lead }: { lead: Lead }) {
                 Closed / inactive
               </InfoRow>
             )}
-            <InfoRow icon={Calendar} label="Added">
-              {format(new Date(lead.created_at), "d MMM yyyy")}
+            <InfoRow icon={Calendar} label="Source">
+              <SourceLine lead={lead} compliance={compliance} />
             </InfoRow>
             {shop && (
-              <div>
+              <div className="flex flex-wrap items-center gap-2">
                 <Button asChild variant="outline" size="sm">
                   <a
                     href={googleMapsUrl({ ...shop, place_id: shop.place_id ?? lead.place_id })}
@@ -238,6 +337,7 @@ function LeadView({ lead }: { lead: Lead }) {
                     <ExternalLink className="size-3.5" /> Open in Google Maps
                   </a>
                 </Button>
+                {isAdmin && <ForgetBusiness leadId={lead.id} name={name} />}
               </div>
             )}
           </Card>
@@ -277,7 +377,7 @@ function LeadView({ lead }: { lead: Lead }) {
 
       {/* Phones: actions stay within thumb reach, above the bottom nav. */}
       <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t bg-card/95 p-2 backdrop-blur md:hidden">
-        <Actions lead={lead} onLog={setLogging} />
+        <Actions lead={lead} compliance={compliance} onLog={setLogging} />
       </div>
 
       {logging && <OutcomeDialog lead={lead} initialChannel={logging} onClose={closeLog} />}

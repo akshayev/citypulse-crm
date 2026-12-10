@@ -171,16 +171,32 @@ export function useLeaderboard(range: DateRange, enabled: boolean) {
 
 export const TEAM_SETTINGS_KEY = ["team-settings"];
 
+export interface TeamSettings {
+  leaderboard_visible: boolean;
+  /** Calls + WhatsApp to one lead within contact_window_days before a warning. */
+  contact_cap: number;
+  contact_window_days: number;
+  retention_last_run: string | null;
+  retention_last_counts: Record<string, number | boolean> | null;
+}
+
 export function useTeamSettings() {
-  return useQuery<{ leaderboard_visible: boolean }>({
+  return useQuery<TeamSettings>({
     queryKey: TEAM_SETTINGS_KEY,
+    staleTime: 60_000,
     queryFn: async () => {
       const { data, error } = await createClient()
         .from("team_settings")
-        .select("leaderboard_visible")
+        .select("leaderboard_visible, contact_cap, contact_window_days, retention_last_run, retention_last_counts")
         .maybeSingle();
       if (error) throw new Error(error.message);
-      return { leaderboard_visible: !!data?.leaderboard_visible };
+      return {
+        leaderboard_visible: !!data?.leaderboard_visible,
+        contact_cap: data?.contact_cap ?? 3,
+        contact_window_days: data?.contact_window_days ?? 7,
+        retention_last_run: data?.retention_last_run ?? null,
+        retention_last_counts: data?.retention_last_counts ?? null,
+      };
     },
   });
 }

@@ -70,6 +70,14 @@ async def _check_dnc(
     return False
 
 
+# raw_scrapes.source -> cleaned_shops.source (where a business was found).
+_SOURCES = {
+    "serpapi": "google_maps",
+    "selenium_fallback": "google_maps_browser",
+    "duplicate_review": "duplicate_review",
+}
+
+
 async def clean_raw_scrape(
     scrape_id: str, *, run_id: str | None = None, push_to_dlq_on_error: bool = True
 ) -> dict:
@@ -100,6 +108,8 @@ async def clean_raw_scrape(
         raw_data = raw["raw_data"]
         city = raw.get("city", "")
         niche = raw.get("niche", "")
+        source = _SOURCES.get(raw.get("source") or "serpapi", "google_maps")
+        first_seen_by = raw.get("created_by")
 
         local_results = raw_data.get("local_results", [])
         cleaned_count = 0
@@ -162,6 +172,10 @@ async def clean_raw_scrape(
                 }
                 if run_id:
                     shop_data["first_seen_run_id"] = run_id
+                # Kept only the first time (a database trigger guards them).
+                shop_data["source"] = source
+                if first_seen_by:
+                    shop_data["first_seen_by"] = first_seen_by
 
                 # Add lat_lng as PostgreSQL POINT if available
                 if lat and lng:

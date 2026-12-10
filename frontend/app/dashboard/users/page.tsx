@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Shuffle, UserPlus } from "lucide-react";
+import Link from "next/link";
+import { ScrollText, Shuffle, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -93,6 +94,11 @@ export default function UsersPage() {
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={handOut} disabled={handingOut || covering.length === 0}>
             {handingOut ? <Spinner /> : <Shuffle className="size-4" />} Hand out unassigned leads
+          </Button>
+          <Button asChild variant="ghost">
+            <Link href="/dashboard/audit">
+              <ScrollText className="size-4" /> Audit log
+            </Link>
           </Button>
           <Button onClick={() => setInviting(true)}>
             <UserPlus className="size-4" /> Invite teammate

@@ -13,6 +13,8 @@ Pydantic models (already a project dependency); for DataFrame-heavy pipelines
 the same idea is usually expressed with pandera/Great Expectations.
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -37,6 +39,12 @@ class CleanedShop(BaseModel):
     website_domain: str | None = None
     google_types: list[str] | None = None
     first_seen_run_id: str | None = None
+    # Where and by whom the business was first found (Phase 9). The database
+    # keeps the first values on later re-scrapes.
+    source: Literal[
+        "google_maps", "google_maps_browser", "duplicate_review", "manual"
+    ] = "google_maps"
+    first_seen_by: str | None = None
 
     @field_validator("shop_name")
     @classmethod

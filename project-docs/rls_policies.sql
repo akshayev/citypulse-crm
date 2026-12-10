@@ -57,6 +57,7 @@ CREATE TRIGGER set_default_app_role_trigger
 -- ==============================================================================
 
 -- Admins can do everything
+DROP POLICY IF EXISTS "admin_full_access_crm_leads" ON crm_leads;
 CREATE POLICY "admin_full_access_crm_leads"
     ON crm_leads
     FOR ALL
@@ -65,6 +66,7 @@ CREATE POLICY "admin_full_access_crm_leads"
     WITH CHECK (is_admin());
 
 -- Sales reps can view their assigned leads AND unassigned leads
+DROP POLICY IF EXISTS "sales_select_assigned_leads" ON crm_leads;
 CREATE POLICY "sales_select_assigned_leads"
     ON crm_leads
     FOR SELECT
@@ -72,6 +74,7 @@ CREATE POLICY "sales_select_assigned_leads"
     USING (assigned_to = auth.uid() OR assigned_to IS NULL);
 
 -- Sales reps can update their assigned leads (move cards, add pitch scripts), AND claim unassigned leads
+DROP POLICY IF EXISTS "sales_update_assigned_leads" ON crm_leads;
 CREATE POLICY "sales_update_assigned_leads"
     ON crm_leads
     FOR UPDATE
@@ -83,6 +86,7 @@ CREATE POLICY "sales_update_assigned_leads"
 -- RAW_SCRAPES: Only admins can insert/view raw scrape data
 -- ==============================================================================
 
+DROP POLICY IF EXISTS "admin_full_access_raw_scrapes" ON raw_scrapes;
 CREATE POLICY "admin_full_access_raw_scrapes"
     ON raw_scrapes
     FOR ALL
@@ -94,6 +98,7 @@ CREATE POLICY "admin_full_access_raw_scrapes"
 -- CLEANED_SHOPS: Admins full access, sales reps read-only
 -- ==============================================================================
 
+DROP POLICY IF EXISTS "admin_full_access_cleaned_shops" ON cleaned_shops;
 CREATE POLICY "admin_full_access_cleaned_shops"
     ON cleaned_shops
     FOR ALL
@@ -101,6 +106,7 @@ CREATE POLICY "admin_full_access_cleaned_shops"
     USING (is_admin())
     WITH CHECK (is_admin());
 
+DROP POLICY IF EXISTS "sales_select_cleaned_shops" ON cleaned_shops;
 CREATE POLICY "sales_select_cleaned_shops"
     ON cleaned_shops
     FOR SELECT
@@ -108,16 +114,11 @@ CREATE POLICY "sales_select_cleaned_shops"
     USING (TRUE);  -- All authenticated users can view shops
 
 -- ==============================================================================
--- DNC_REGISTRY: All authenticated users can read, only admins insert/delete
+-- DNC_REGISTRY: members read and add; admins remove through dnc_remove()
 -- ==============================================================================
 
-CREATE POLICY "admin_full_access_dnc"
-    ON dnc_registry
-    FOR ALL
-    TO authenticated
-    USING (is_admin())
-    WITH CHECK (is_admin());
-
+-- (No admin FOR ALL policy: removal only through dnc_remove(), Phase 9.)
+DROP POLICY IF EXISTS "authenticated_select_dnc" ON dnc_registry;
 CREATE POLICY "authenticated_select_dnc"
     ON dnc_registry
     FOR SELECT
@@ -125,6 +126,7 @@ CREATE POLICY "authenticated_select_dnc"
     USING (TRUE);
 
 -- Sales reps can insert into DNC (when rejecting a lead)
+DROP POLICY IF EXISTS "sales_insert_dnc" ON dnc_registry;
 CREATE POLICY "sales_insert_dnc"
     ON dnc_registry
     FOR INSERT
@@ -135,12 +137,14 @@ CREATE POLICY "sales_insert_dnc"
 -- DAILY_API_USAGE: Read for all authenticated, write for service role only
 -- ==============================================================================
 
+DROP POLICY IF EXISTS "authenticated_select_api_usage" ON daily_api_usage;
 CREATE POLICY "authenticated_select_api_usage"
     ON daily_api_usage
     FOR SELECT
     TO authenticated
     USING (TRUE);
 
+DROP POLICY IF EXISTS "admin_manage_api_usage" ON daily_api_usage;
 CREATE POLICY "admin_manage_api_usage"
     ON daily_api_usage
     FOR ALL
@@ -152,6 +156,7 @@ CREATE POLICY "admin_manage_api_usage"
 -- DLQ_TASKS: Admin only
 -- ==============================================================================
 
+DROP POLICY IF EXISTS "admin_full_access_dlq" ON dlq_tasks;
 CREATE POLICY "admin_full_access_dlq"
     ON dlq_tasks
     FOR ALL
@@ -166,12 +171,14 @@ CREATE POLICY "admin_full_access_dlq"
 
 ALTER TABLE pipeline_runs ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "authenticated_select_pipeline_runs" ON pipeline_runs;
 CREATE POLICY "authenticated_select_pipeline_runs"
     ON pipeline_runs
     FOR SELECT
     TO authenticated
     USING (TRUE);
 
+DROP POLICY IF EXISTS "admin_full_access_pipeline_runs" ON pipeline_runs;
 CREATE POLICY "admin_full_access_pipeline_runs"
     ON pipeline_runs
     FOR ALL
@@ -184,6 +191,7 @@ CREATE POLICY "admin_full_access_pipeline_runs"
 -- ──────────────────────────────────────────────────────────────────────────
 ALTER TABLE lead_activity ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "activity_select_visible_leads" ON lead_activity;
 CREATE POLICY "activity_select_visible_leads"
     ON lead_activity
     FOR SELECT
@@ -197,6 +205,7 @@ CREATE POLICY "activity_select_visible_leads"
         )
     );
 
+DROP POLICY IF EXISTS "activity_insert_visible_leads" ON lead_activity;
 CREATE POLICY "activity_insert_visible_leads"
     ON lead_activity
     FOR INSERT
@@ -220,14 +229,17 @@ CREATE POLICY "activity_insert_visible_leads"
 -- ──────────────────────────────────────────────────────────────────────────
 ALTER TABLE saved_filters ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "saved_filters_select_own" ON saved_filters;
 CREATE POLICY "saved_filters_select_own"
     ON saved_filters FOR SELECT TO authenticated
     USING (user_id = auth.uid());
 
+DROP POLICY IF EXISTS "saved_filters_insert_own" ON saved_filters;
 CREATE POLICY "saved_filters_insert_own"
     ON saved_filters FOR INSERT TO authenticated
     WITH CHECK (user_id = auth.uid());
 
+DROP POLICY IF EXISTS "saved_filters_delete_own" ON saved_filters;
 CREATE POLICY "saved_filters_delete_own"
     ON saved_filters FOR DELETE TO authenticated
     USING (user_id = auth.uid());
@@ -461,3 +473,19 @@ GRANT SELECT, INSERT, DELETE ON scrape_schedules TO authenticated;
 -- Admins edit what the schedule is; the run bookkeeping is the backend's.
 GRANT UPDATE (city, niche, target, days, run_at, enabled) ON scrape_schedules TO authenticated;
 GRANT ALL ON scrape_schedules TO service_role;
+
+
+-- ===========================================================================
+-- Phase 9a: compliance. audit_log is append-only: rows arrive only through
+-- _audit() (SECURITY DEFINER) and a trigger refuses any update or delete.
+-- Do-Not-Contact rows are removed only through dnc_remove() (admin + reason).
+-- ===========================================================================
+ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS audit_log_admin_read ON audit_log;
+CREATE POLICY audit_log_admin_read ON audit_log FOR SELECT TO authenticated USING ((SELECT is_admin()));
+-- Append-only: rows arrive only through _audit(); nobody can change or remove them.
+REVOKE ALL ON audit_log FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT ON audit_log TO authenticated, service_role;
+
+DROP POLICY IF EXISTS admin_full_access_dnc ON dnc_registry;
+REVOKE UPDATE, DELETE, TRUNCATE ON dnc_registry FROM authenticated, anon;

@@ -48,7 +48,7 @@ Point-in-time recovery is the first line of defence. **Manual step (requires acc
 - Confirm the retention window meets your RPO (e.g. 7 days).
 
 ### b) Logical `pg_dump` snapshots (secondary — currently DISABLED)
-`.github/workflows/backup.yml` runs a daily `pg_dump` and uploads it as a build artifact. **It is switched off** (`gh workflow disable backup.yml`) because this repo is public: workflow artifacts of a public repo are downloadable by any GitHub user and the dump contains the whole database (including `auth.users`). Re-enable (`gh workflow enable backup.yml`) only if the repo is private or the dump is encrypted before upload. **Requires a repo secret:**
+`.github/workflows/backup.yml` runs a daily `pg_dump` and uploads it as a build artifact. Artifacts are kept **7 days** (the retention promise in §12 covers backups too). **It is switched off** (`gh workflow disable backup.yml`) because this repo is public: workflow artifacts of a public repo are downloadable by any GitHub user and the dump contains the whole database (including `auth.users`). Re-enable (`gh workflow enable backup.yml`) only if the repo is private or the dump is encrypted before upload. **Requires a repo secret:**
 - `SUPABASE_DB_URL` — the session-pooler connection string (`postgresql://postgres.<ref>:<pw>@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres`).
 The workflow is a no-op (skips) if the secret is absent, so forks don't fail.
 
@@ -252,7 +252,56 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
   no Chrome, so a SerpApi outage goes straight to the retry queue with
   "SerpApi is unavailable … the fallback scraper is off".
 
-## 12. Team and assignment (Phase 5)
+## 12. Compliance: Do-Not-Contact, audit log, retention (Phase 9)
+
+- **Do-Not-Contact (DNC):** `dnc_registry` holds normalised phones, website
+  domains and Google place ids. A business on it is never scraped again (the
+  cleaner checks it) and the app turns Call/WhatsApp off for it.
+  - Choosing **"Asked not to be contacted"** from any path (outcome form, stage
+    change, bulk move, board Reject) adds the business automatically
+    (trigger `trg_crm_leads_dnc_on_refusal`) and clears its follow-up.
+  - Anyone can add a number or website by hand: Settings → Do-not-contact list
+    → **Add number or website** (`dnc_add`), e.g. after a "STOP" reply on
+    WhatsApp. Shared hosts (Instagram, WhatsApp links…) are refused.
+  - Only admins remove an entry, with a reason (`dnc_remove`). Direct deletes
+    are revoked; every add and removal is in the audit log.
+- **Erase request ("forget me"):** lead page → **Forget this business** (admins;
+  type the name to confirm). `forget_business()` deletes the lead, its history
+  and the business row, and keeps only its phone/domain/place id on DNC
+  ("Erasure request") so it is never scraped again. A raw copy in `raw_scrapes`
+  ages out within 90 days; backups within 7.
+- **Audit log** (`/dashboard/audit`, admins): exports, DNC adds/removals, erased
+  businesses, deleted leads, bulk assignment, role changes, (de)activations, new
+  accounts, settings and retention runs. Append-only: written only by
+  `_audit()`; a trigger refuses any UPDATE/DELETE, even for the service role.
+  Actor is `citypulse.actor` (set by the backend for admin actions) or the
+  signed-in user; empty means CityPulse itself.
+- **Export:** admins only. `export_leads()` returns at most 5,000 rows and writes
+  the audit row (row count and filters) in the same call.
+- **Contact warning:** reps confirm before a call/WhatsApp once a lead has had
+  `contact_cap` tries in `contact_window_days` (default 3 in 7; Settings → Data
+  & privacy). It is a warning, never a block.
+- **Source of each business:** `cleaned_shops.source`, `first_seen_at`,
+  `first_seen_by` and `first_seen_run_id` are set once and never overwritten by
+  a re-scrape (trigger `trg_cleaned_shops_keep_first_seen`). The lead page shows
+  "Found on Google Maps on …".
+- **Retention** (`run_retention()`, service role only). The backend's scheduler
+  runs it once a day after 03:00 India time (`team_settings.retention_last_run`
+  makes it once a day across restarts):
+  - deletes `raw_scrapes` older than 90 days;
+  - deletes `pipeline_runs`, finished `dlq_tasks`, reviewed
+    `duplicate_candidates` and `reminder_log` older than 180 days;
+  - leads lost more than 12 months ago: blanks the shop's phone, website,
+    address, coordinates and photos, the lead's notes and activity text, and sets
+    `crm_leads.anonymised_at`. Name, city, niche, place id, stage, value and lost
+    reason stay, so analytics and duplicate checks still work.
+  - DNC and the audit log are never purged.
+  - Dry run (counts only, changes nothing), as the service role:
+    `select run_retention(true);`. Last run and counts: Settings → Data & privacy.
+- **Privacy notice:** `/privacy` (public, linked from the login page). It is
+  generic; add the operator's name and a contact address before relying on it.
+
+## 13. Team and assignment (Phase 5)
 
 - **Inviting.** Team → Invite teammate. Supabase emails a one-time link
   (`/auth/confirm` → `/welcome`, where they choose a password). If the email
@@ -290,7 +339,7 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
   `update profiles set role = 'admin', active = true where email = '…';`
   and `update auth.users set banned_until = null where email = '…';`.
 
-## 13. Common incidents
+## 14. Common incidents
 
 | Symptom | First checks | Likely fix |
 |---------|--------------|-----------|

@@ -7,13 +7,19 @@ import { QuickContact } from "@/components/leads/quick-contact";
 import { ShopAvatar } from "@/components/leads/shop-avatar";
 import { SnoozeMenu } from "@/components/leads/snooze-menu";
 import { StageBadge } from "@/components/leads/stage-badge";
+import { useTeamSettings } from "@/lib/analytics/data";
+import { attemptsLabel, overContactCap } from "@/lib/compliance";
 import { outcomeLabel } from "@/lib/leads/outcomes";
+import { cn } from "@/lib/utils";
 import type { Lead } from "@/lib/leads/types";
 
 /** One lead in the Today list. The whole row opens it; the buttons sit above. */
 export function TodayRow({ lead }: { lead: Lead }) {
   const shop = lead.cleaned_shops;
   const name = shop?.shop_name || "Unknown business";
+  const { data: settings } = useTeamSettings();
+  const attempts = lead.recent_attempts ?? 0;
+  const over = overContactCap(attempts, settings?.contact_cap ?? 3);
   return (
     <li
       data-testid="today-row"
@@ -42,6 +48,18 @@ export function TodayRow({ lead }: { lead: Lead }) {
           <HeatChip score={lead.heat_score} />
           {lead.next_follow_up_at && <FollowUpText at={lead.next_follow_up_at} className="text-xs" />}
           {lead.last_outcome && <span className="text-muted-foreground">{outcomeLabel(lead.last_outcome)}</span>}
+          {attempts > 0 && (
+            <span
+              data-testid="attempts-chip"
+              className={cn(
+                over
+                  ? "rounded-full border border-amber-500/40 bg-amber-100 px-1.5 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300"
+                  : "text-muted-foreground"
+              )}
+            >
+              {attemptsLabel(attempts, settings?.contact_window_days ?? 7)}
+            </span>
+          )}
         </div>
       </div>
       <div className="relative z-10 ml-auto flex gap-1.5">

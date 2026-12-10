@@ -50,4 +50,4 @@ jobs:
         with:
           name: ${{ env.BACKUP_FILE }}
           path: ${{ env.BACKUP_FILE }}
-          retention-days: 14
+          retention-days: 7

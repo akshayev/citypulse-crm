@@ -15,6 +15,11 @@ schedule never runs twice) and, for each:
 
 Every outcome is a pipeline_runs row (skips too, with the reason) and a push
 notification to the admins.
+
+Once a day after 03:00 India time the same loop runs data retention
+(run_retention in the database, Phase 9): raw scrape results go after 90 days,
+run and retry logs after 180, and leads lost over a year ago lose their contact
+details. team_settings.retention_last_run makes it once a day across restarts.
 """
 
 import asyncio
@@ -195,6 +200,39 @@ async def scheduler_tick(run_pipeline: PipelineRunner) -> list[str]:
     return outcomes
 
 
+RETENTION_HOUR_IST = 3
+
+
+async def _retention_last_run() -> datetime | None:
+    db = get_supabase_client()
+    result = await asyncio.to_thread(
+        db.table("team_settings").select("retention_last_run").limit(1).execute
+    )
+    value = (result.data or [{}])[0].get("retention_last_run")
+    return datetime.fromisoformat(value.replace("Z", "+00:00")) if value else None
+
+
+def retention_due(last_run: datetime | None, now: datetime) -> bool:
+    """True once per India-time day, from RETENTION_HOUR_IST onwards."""
+    now_ist = now.astimezone(IST)
+    if now_ist.hour < RETENTION_HOUR_IST:
+        return False
+    if last_run is None:
+        return True
+    return last_run.astimezone(IST).date() < now_ist.date()
+
+
+async def retention_tick(now: datetime | None = None) -> dict | None:
+    """Run data retention if today's run hasn't happened yet."""
+    now = now or datetime.now(IST)
+    if not retention_due(await _retention_last_run(), now):
+        return None
+    db = get_supabase_client()
+    result = await asyncio.to_thread(db.rpc("run_retention", {}).execute)
+    logger.info(f"Data retention ran: {result.data}")
+    return result.data
+
+
 async def scheduler_worker(run_pipeline: PipelineRunner) -> None:
     """Background loop started in the app lifespan."""
     global last_beat
@@ -205,5 +243,10 @@ async def scheduler_worker(run_pipeline: PipelineRunner) -> None:
             await scheduler_tick(run_pipeline)
         except Exception as e:  # noqa: BLE001 — never let the loop die
             logger.error(f"scheduler tick failed: {e}")
+            sentry_sdk.capture_exception(e)
+        try:
+            await retention_tick()
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"retention tick failed: {e}")
             sentry_sdk.capture_exception(e)
         await asyncio.sleep(settings.schedule_interval_seconds)

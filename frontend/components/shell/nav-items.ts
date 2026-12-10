@@ -1,4 +1,4 @@
-import { BarChart3, CalendarCheck, MapPinned, Radar, Settings, User, Users, UsersRound, type LucideIcon } from "lucide-react";
+import { BarChart3, CalendarCheck, MapPinned, Radar, ScrollText, Settings, User, Users, UsersRound, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   label: string;
@@ -16,6 +16,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Analytics", href: "/dashboard/analytics", icon: BarChart3, group: "work" },
   { label: "Scrapes", href: "/dashboard/scrapes", icon: Radar, group: "admin", adminOnly: true },
   { label: "Team", href: "/dashboard/users", icon: UsersRound, group: "admin", adminOnly: true },
+  { label: "Audit log", href: "/dashboard/audit", icon: ScrollText, group: "admin", adminOnly: true },
   { label: "Settings", href: "/dashboard/settings", icon: Settings, group: "account" },
   { label: "Account", href: "/dashboard/account", icon: User, group: "account" },
 ];

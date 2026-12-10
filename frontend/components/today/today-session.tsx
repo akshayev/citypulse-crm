@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { telLink, waLink } from "@/lib/leads/contact";
+import { useContactGuard } from "@/components/leads/contact-guard";
 import { TODAY_BUCKETS, useLead, type TodayItem } from "@/lib/leads/data";
 import { followUpLabel } from "@/lib/leads/dates";
 import { outcomeLabel, type Channel } from "@/lib/leads/outcomes";
@@ -153,6 +154,10 @@ function SessionLead({
   const shop = lead.cleaned_shops;
   const name = shop?.shop_name || "Unknown business";
   const wa = waLink(shop?.phone, lead.pitch_script ?? undefined);
+  // The queue card carries the contact count and the Do-Not-Contact flag.
+  const { guard, dialog: contactDialog } = useContactGuard();
+  const attempts = item.lead.recent_attempts;
+  const dnc = item.lead.dnc;
 
   function taken() {
     toast.error(`${name} was taken by a teammate.`);
@@ -250,9 +255,19 @@ function SessionLead({
 
       <div className="space-y-2 border-t p-3">
         <div className="flex gap-2">
-          {shop?.phone ? (
+          {dnc ? (
+            <p className="flex-1 rounded-md border px-3 py-2 text-sm text-muted-foreground" data-testid="dnc-note">
+              On the Do-Not-Contact list
+            </p>
+          ) : shop?.phone ? (
             <Button asChild className="flex-1">
-              <a data-action="call" href={telLink(shop.phone)} onClick={() => setLogging("call")}>
+              <a
+                data-action="call"
+                href={telLink(shop.phone)}
+                onClick={(e) =>
+                  guard({ event: e, name, attempts, dnc, href: telLink(shop.phone!), onProceed: () => setLogging("call") })
+                }
+              >
                 <Phone className="size-4" /> Call
               </a>
             </Button>
@@ -261,9 +276,17 @@ function SessionLead({
               <Phone className="size-4" /> Call
             </Button>
           )}
-          {wa ? (
+          {dnc ? null : wa ? (
             <Button asChild variant="secondary" className="flex-1">
-              <a data-action="whatsapp" href={wa} target="_blank" rel="noopener noreferrer" onClick={() => setLogging("whatsapp")}>
+              <a
+                data-action="whatsapp"
+                href={wa}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) =>
+                  guard({ event: e, name, attempts, dnc, href: wa, external: true, onProceed: () => setLogging("whatsapp") })
+                }
+              >
                 <MessageCircle className="size-4" /> WhatsApp
               </a>
             </Button>
@@ -300,6 +323,7 @@ function SessionLead({
           j next · k back · c call · w WhatsApp · l log · z snooze · Esc close
         </p>
       </div>
+      {contactDialog}
     </>
   );
 }

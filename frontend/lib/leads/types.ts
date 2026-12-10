@@ -18,6 +18,9 @@ export interface LeadShop {
   lat_lng?: string | null;
   place_id?: string | null;
   is_active?: boolean;
+  /** Where the business was first found (Phase 9). */
+  source?: "google_maps" | "google_maps_browser" | "duplicate_review" | "manual" | null;
+  first_seen_at?: string | null;
 }
 
 export interface Lead {
@@ -44,6 +47,12 @@ export interface Lead {
   owner_name?: string | null;
   assigned_at?: string | null;
   assigned_via?: "auto" | "admin" | "claim" | null;
+  /** Set by search_leads / today_queue: calls + WhatsApp in the team's window. */
+  recent_attempts?: number;
+  /** Set by search_leads / today_queue: the business is on Do-Not-Contact. */
+  dnc?: boolean;
+  /** Set when retention blanked a lead lost over a year ago. */
+  anonymised_at?: string | null;
   cleaned_shops: LeadShop | null;
 }
 

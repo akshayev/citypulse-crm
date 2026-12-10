@@ -780,6 +780,11 @@ async def review_duplicate(
                 "city": cand.get("city"),
                 "niche": cand.get("niche"),
                 "source": "duplicate_review",
+                **(
+                    {"created_by": review["reviewed_by"]}
+                    if "reviewed_by" in review
+                    else {}
+                ),
             }
         )
         .execute

@@ -143,3 +143,41 @@ def test_schedule_message_nothing_new():
 
     msg = schedule_message("done", "Kochi", "gyms", new_count=0)
     assert msg["title"] == "Scheduled scrape: nothing new for gyms in Kochi"
+
+
+# --- data retention (Phase 9) ------------------------------------------------
+from datetime import datetime  # noqa: E402
+
+_IST = sch.IST
+
+
+def _ist(s):
+    return datetime.fromisoformat(s).replace(tzinfo=_IST)
+
+
+def test_retention_waits_until_3am_ist():
+    assert not sch.retention_due(None, _ist("2026-12-11T02:59"))
+    assert sch.retention_due(None, _ist("2026-12-11T03:00"))
+
+
+def test_retention_once_per_ist_day():
+    last = _ist("2026-12-11T03:01")
+    assert not sch.retention_due(last, _ist("2026-12-11T23:59"))
+    assert sch.retention_due(last, _ist("2026-12-12T03:00"))
+    # 22:00 UTC on the 11th is 03:30 IST on the 12th: a new India day.
+    assert sch.retention_due(last, datetime.fromisoformat("2026-12-11T22:00+00:00"))
+
+
+def test_retention_tick_calls_rpc_only_when_due(mocker):
+    db = mocker.MagicMock()
+    db.rpc.return_value.execute.return_value = mocker.MagicMock(data={"raw_scrapes": 2})
+    mocker.patch.object(sch, "get_supabase_client", return_value=db)
+    mocker.patch.object(
+        sch, "_retention_last_run", AsyncMock(return_value=_ist("2026-12-11T03:05"))
+    )
+    assert asyncio.run(sch.retention_tick(_ist("2026-12-11T10:00"))) is None
+    db.rpc.assert_not_called()
+    assert asyncio.run(sch.retention_tick(_ist("2026-12-12T03:10"))) == {
+        "raw_scrapes": 2
+    }
+    db.rpc.assert_called_once_with("run_retention", {})
