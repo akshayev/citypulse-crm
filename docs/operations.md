@@ -344,5 +344,5 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
 | `e2e` | a throwaway Supabase built from `supabase/migrations/`; `scripts/run_sql_tests.sh`; Playwright + axe against the built app |
 
 - A failed `e2e` run keeps the Playwright report and traces for 3 days (download the `playwright-report` artifact). Users and data in it are throwaway.
-- **Changing the database:** add a file with `supabase migration new <name>`, add checks to a suite in `supabase/tests/`, then apply it to production with `supabase db push --db-url "$SUPABASE_DB_URL"` before deploying the code that needs it. Never edit an applied migration.
+- **Changing the database:** add a file with `supabase migration new <name>`, add checks to a suite in `supabase/tests/`, then apply it to production with `supabase db push --remote="$SUPABASE_DB_URL"` before deploying the code that needs it. Never edit an applied migration.
 - Each SQL suite empties the app tables inside a rolled-back transaction. The runner refuses any host that isn't local.

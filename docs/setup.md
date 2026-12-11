@@ -1,6 +1,6 @@
 # Setup
 
-Needs Python 3.11, Node 24, a Supabase project (free tier is fine) and the [Supabase CLI](https://supabase.com/docs/guides/cli). Docker is needed only for the local stack and the containers.
+Needs Python 3.11, Node 24, a Supabase project (free tier is fine) and the [Supabase CLI](https://supabase.com/docs/guides/cli) 3.6 or newer. Docker is needed only for the local stack and the containers.
 
 Never put secrets in chat, issues or commits. They go in the gitignored env files and the hosts' settings.
 
@@ -19,7 +19,7 @@ Never put secrets in chat, issues or commits. They go in the gitignored env file
 
 ```bash
 export SUPABASE_DB_URL='postgresql://postgres.<ref>:<password>@<pooler-host>:5432/postgres'
-supabase db push --db-url "$SUPABASE_DB_URL"
+supabase db push --remote="$SUPABASE_DB_URL"
 ```
 
 This applies everything in `supabase/migrations/`. Run it again after pulling new migrations.
