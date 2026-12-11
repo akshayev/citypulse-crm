@@ -40,14 +40,13 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: backend/requirements*.txt
       - run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
         working-directory: ./backend
       - name: Check code formatting with Black
         run: |
-          pip install black
           black --check .
         working-directory: ./backend
       - name: Smoke check — config loads
@@ -76,23 +75,14 @@ jobs:
           version: 3.6.0
 
       - name: Start a local Supabase
-        run: supabase start --workdir ci
-
-      - name: Build the database from schema.sql and rls_policies.sql
-        env:
-          PGPASSWORD: postgres # the local stack's fixed default
-        run: |
-          for file in project-docs/schema.sql project-docs/rls_policies.sql; do
-            psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 -f "$file"
-          done
-          psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -X -q -c "NOTIFY pgrst, 'reload schema'"
+        run: supabase start  # applies supabase/migrations
 
       - name: Database security tests
         run: scripts/run_sql_tests.sh
 
       - name: Point the app at the local stack
         run: |
-          status="$(supabase status --workdir ci -o env)"
+          status="$(supabase status -o env)"
           value() { sed -n "s/^$1=\"\(.*\)\"$/\1/p" <<<"$status"; }
           {
             echo "NEXT_PUBLIC_SUPABASE_URL=$(value API_URL)"

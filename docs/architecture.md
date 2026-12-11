@@ -20,7 +20,7 @@ flowchart LR
 
 **Frontend (`frontend/`, Next.js 16, React 19).** Talks to Supabase directly with the user's session for everything a user may do, so Row-Level Security is the authorisation boundary. Its route handlers proxy only what needs a server secret: scraping, usage and metrics, message drafts, and team admin. TanStack Query holds server data, Zustand holds view state (search, filters, selection).
 
-**Backend (`backend/`, Python 3.11, FastAPI).** Runs the pipeline in background tasks (at most three at once), the scheduler loop (scheduled scrapes, nightly retention), the retry worker for the dead-letter queue, follow-up reminders and team administration. It uses the service-role key and accepts calls only with `BACKEND_API_KEY`.
+**Backend (`backend/`, Python 3.11, FastAPI).** HTTP routes are in `api/`, the run orchestration and retry worker in `pipeline/`. It runs the pipeline in background tasks (at most three at once), the scheduler loop (scheduled scrapes, nightly retention), the retry worker for the dead-letter queue, follow-up reminders and team administration. It uses the service-role key and accepts calls only with `BACKEND_API_KEY`.
 
 **Database (Supabase Postgres).** Holds the data and the rules. If something must be true whichever screen or script made the change, it is a constraint, trigger or `SECURITY DEFINER` function, not UI code.
 
@@ -39,7 +39,7 @@ flowchart LR
 | Area | How |
 |---|---|
 | Access | `profiles` holds role and active flag; reps see their own leads and the unassigned pool; deactivated users see nothing |
-| Lead work | `search_leads`, `today_queue`, `log_outcome`, `visit_plan`, assignment and analytics functions |
+| Lead work | `search_leads`, `today_queue`, `log_lead_outcome`, `visit_plan`, assignment and analytics functions |
 | Do-Not-Contact | A trigger adds a refusing business; removal is an admin function that requires a reason |
 | Audit | `audit_log` is written by one function and refuses updates and deletes |
 | Export | `export_leads` checks for an admin and logs in the same call |
@@ -48,6 +48,6 @@ flowchart LR
 
 ## Delivery
 
-GitHub Actions builds, runs the unit, backend, SQL security and browser tests (against a throwaway Supabase), then Vercel and Render deploy `master`. A new database is `project-docs/schema.sql` + `rls_policies.sql`; an existing one gets the files in `supabase/migrations/`.
+GitHub Actions builds, runs the unit, backend, SQL security and browser tests (against a throwaway Supabase), then Vercel and Render deploy `master`. The whole database is defined by `supabase/migrations/`.
 
-Operations: [`project-docs/RUNBOOK.md`](project-docs/RUNBOOK.md). Why things are as they are: [`docs/superpowers/specs/`](docs/superpowers/specs/).
+See also [setup.md](setup.md) and [operations.md](operations.md).

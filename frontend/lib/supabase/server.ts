@@ -3,7 +3,6 @@ import { cookies } from "next/headers";
 
 /**
  * Server-side Supabase client for server components and route handlers.
- * Source: 05-Frontend-Architecture.md
  */
 export async function createClient() {
   const cookieStore = await cookies();

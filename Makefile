@@ -1,21 +1,25 @@
-.PHONY: build up down logs seed test
+COMPOSE = docker compose --env-file frontend/.env.local
 
-build:        ## Build backend + frontend images
-	docker compose build
+.PHONY: build up down logs test db-start db-test
 
-up:           ## Start the full stack (backend :8000, frontend :3000)
-	docker compose up --build
+build:    ## Build the backend and frontend images
+	$(COMPOSE) build
 
-down:         ## Stop and remove containers
-	docker compose down
+up:       ## Run the app in containers (backend :8000, frontend :3000)
+	$(COMPOSE) up --build
 
-logs:         ## Tail logs
-	docker compose logs -f
+down:     ## Stop and remove the containers
+	$(COMPOSE) down
 
-seed:         ## Load demo leads + a demo admin (uses backend container env)
-	docker compose run --rm backend python -m backend.scripts.seed
+logs:     ## Follow the container logs
+	$(COMPOSE) logs -f
 
-test:         ## Run backend tests in the backend image
-	docker compose run --rm backend python -m pytest backend/tests -q
+test:     ## Backend and frontend unit tests (needs backend/requirements-dev.txt)
+	python -m pytest -q
+	cd frontend && npm run lint && npm run typecheck && npm test
 
-# End of Makefile
+db-start: ## Local Supabase with the schema applied
+	supabase start
+
+db-test:  ## Database security tests against the local Supabase
+	scripts/run_sql_tests.sh

@@ -1,13 +1,6 @@
-# CityPulse CRM — one-command local demo.
-#
-# Data layer is Supabase (Postgres + Auth + Realtime). Point the env files at a
-# Supabase project (a free cloud project, or `supabase start` locally), apply
-# project-docs/schema.sql + rls_policies.sql + supabase/migrations/*, then:
-#
-#   docker compose up --build        # start backend (:8000) + frontend (:3000)
-#   make seed                        # load demo leads + a demo admin user
-#
-# Requires backend/.env and frontend/.env.local (copy from the .example files).
+# The whole app in containers. Supabase runs separately (a cloud project, or
+# `supabase start`). Needs backend/.env and frontend/.env.local; see docs/setup.md.
+# Run with `make up`, which also feeds frontend/.env.local to the build.
 
 services:
   backend:
@@ -18,20 +11,29 @@ services:
       - backend/.env
     ports:
       - "8000:8000"
+    restart: unless-stopped
 
   frontend:
     build:
       context: .
       dockerfile: frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
+        NEXT_PUBLIC_BACKEND_URL: http://localhost:8000
+        NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${NEXT_PUBLIC_VAPID_PUBLIC_KEY:-}
+        NEXT_PUBLIC_GEMINI_DAILY_LIMIT: ${NEXT_PUBLIC_GEMINI_DAILY_LIMIT:-}
+        NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
+        NEXT_PUBLIC_SENTRY_ENVIRONMENT: ${NEXT_PUBLIC_SENTRY_ENVIRONMENT:-}
+        NEXT_PUBLIC_SUPABASE_PROXY: ${NEXT_PUBLIC_SUPABASE_PROXY:-}
     env_file:
       - frontend/.env.local
     environment:
       # Server-side proxy talks to the backend over the compose network.
-      - BACKEND_URL=http://backend:8000
-      - NEXT_PUBLIC_BACKEND_URL=http://localhost:8000
+      BACKEND_URL: http://backend:8000
     ports:
       - "3000:3000"
     depends_on:
-      - backend
-
-# End of docker-compose file
+      backend:
+        condition: service_healthy
+    restart: unless-stopped

@@ -6,7 +6,6 @@ export const runtime = "edge";
 
 /**
  * AI Pitch Generation API Route
- * Source: 11-LLM-Prompt-Architecture.md
  *
  * Uses Vercel AI SDK to stream personalized cold-call scripts
  * via Server-Sent Events (SSE).

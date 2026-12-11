@@ -5,7 +5,6 @@ import { useState, type ReactNode } from "react";
 
 /**
  * React Query Provider
- * Source: 05-Frontend-Architecture.md
  *
  * Manages fetching leads from Supabase, background caching,
  * and optimistic UI updates.

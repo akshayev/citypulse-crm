@@ -57,7 +57,6 @@ function StopProp({ children, className }: { children: React.ReactNode; classNam
 
 /**
  * Kanban Card — Draggable lead card
- * Source: 06-UI-UX-Guidelines.md
  *
  * - Heat score badge with color coding
  * - Drag: scale-105 + deeper drop shadow

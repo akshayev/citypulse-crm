@@ -3,7 +3,6 @@ import { updateSession } from "@/lib/supabase/middleware";
 
 /**
  * Next.js Edge Middleware
- * Source: 05-Frontend-Architecture.md
  *
  * Intercepts all requests to /dashboard/*.
  * Unauthenticated users are forcefully redirected to /login

@@ -3,7 +3,6 @@ import { createClient as createSupabaseClient, type SupabaseClient } from "@supa
 
 /**
  * Browser-side Supabase client for client components.
- * Source: 05-Frontend-Architecture.md
  *
  * Optional proxy mode (NEXT_PUBLIC_SUPABASE_PROXY=true): some networks/ISPs
  * block `*.supabase.co`, which makes login fail with "Failed to fetch". In proxy

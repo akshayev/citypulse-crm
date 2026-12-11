@@ -1,6 +1,6 @@
-# CityPulse CRM — Ops Runbook
+# Operations
 
-Operational reference for running CityPulse in production (managed container backend + Vercel frontend + Supabase). Keep this current as infrastructure changes.
+Running CityPulse in production: backend on Render, web app on Vercel, database on Supabase. Setting up from nothing is in [setup.md](setup.md).
 
 ---
 
@@ -28,7 +28,7 @@ SENTRY_DSN=https://<key>@<org>.ingest.sentry.io/<project>
 APP_ENV=production
 SENTRY_TRACES_SAMPLE_RATE=0.1   # optional; keep low for free-tier budgets
 ```
-Initialised in `backend/observability.py` (`init_sentry`), called from the app lifespan. Pipeline crashes are captured with `component=pipeline` and `run_id` tags (`backend/main.py`).
+Initialised in `backend/observability.py` (`init_sentry`), called from the app lifespan. Pipeline crashes are captured with `component=pipeline` and `run_id` tags (`backend/pipeline/runner.py`).
 
 ### Frontend (wired; add the DSN to switch it on)
 1. In Sentry create a project of type **Next.js** and copy its DSN.
@@ -41,32 +41,15 @@ Code: `frontend/lib/sentry.ts`, `instrumentation-client.ts`, `instrumentation.ts
 
 ---
 
-## 3. Backups & disaster recovery
+## 3. Backups and keeping the free tier awake
 
-### a) Supabase PITR (primary — enable in the dashboard)
-Point-in-time recovery is the first line of defence. **Manual step (requires account access):**
-- Supabase Dashboard → Project → **Database → Backups → Point in Time Recovery** → enable (paid tier).
-- Confirm the retention window meets your RPO (e.g. 7 days).
-
-### b) Logical `pg_dump` snapshots (secondary — currently DISABLED)
-`.github/workflows/backup.yml` runs a daily `pg_dump` and uploads it as a build artifact. Artifacts are kept **7 days** (the retention promise in §12 covers backups too). **It is switched off** (`gh workflow disable backup.yml`) because this repo is public: workflow artifacts of a public repo are downloadable by any GitHub user and the dump contains the whole database (including `auth.users`). Re-enable (`gh workflow enable backup.yml`) only if the repo is private or the dump is encrypted before upload. **Requires a repo secret:**
-- `SUPABASE_DB_URL` — the session-pooler connection string (`postgresql://postgres.<ref>:<pw>@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres`).
-The workflow is a no-op (skips) if the secret is absent, so forks don't fail.
-
-### c) Keep the free Supabase project from pausing
-Free-tier projects are **paused after ~7 days of inactivity**; a paused project loses its hostname, so login/signup fail with "Failed to fetch" (the app now shows a clear message, and `GET /api/health` on the frontend reports `supabase: unreachable`).
-- `.github/workflows/keepwarm.yml` pings the backend `/api/health/ready` (runs a DB query) and the frontend `/api/health` every 10 minutes — this keeps Render's free instance awake and counts as Supabase activity. No secrets needed.
-- `.github/workflows/keepalive.yml` runs a direct query every 2 days using the `SUPABASE_DB_URL` secret (set it with `scripts/set-db-secret.sh`). **It fails (and GitHub emails you) if the secret is missing.**
-- GitHub disables scheduled workflows after 60 days without repo commits — re-enable them in the Actions tab if that happens.
-- If it already paused: Supabase Dashboard → project → **Restore project** (restorable for a limited window; after that only a backup download remains).
-- Point an uptime monitor (e.g. UptimeRobot free) at `https://<frontend>/api/health` to be alerted.
-
-### Restore drill (do this at least once)
-```
-# From a pg_dump artifact:
-pg_restore --clean --if-exists -d "$SUPABASE_DB_URL" backup.dump
-# Or, for PITR: use the dashboard "Restore" to a fresh project, then re-point env.
-```
+- **Backups.** Turn on Point in Time Recovery (Supabase → Database → Backups; paid tier). The free tier has no restorable backups.
+- There is deliberately no `pg_dump` workflow: this repository is public, and anyone can download a public repository's build artifacts. If you take dumps yourself, keep them private and delete them after 7 days (the retention promise in §12 covers backups too).
+- **Pausing.** Free Supabase projects pause after about 7 days of inactivity and lose their hostname, so login fails with "Failed to fetch". `GET /api/health` on the web app then reports `supabase: unreachable`.
+  - `.github/workflows/keepwarm.yml` pings the backend and web app every 10 minutes. This also keeps Render's free instance awake.
+  - `.github/workflows/keepalive.yml` queries the database every 2 days using the `SUPABASE_DB_URL` secret (`scripts/set-db-secret.sh`), and fails if the secret is missing.
+  - GitHub disables scheduled workflows after 60 days without commits; re-enable them under Actions.
+  - Already paused: Supabase dashboard → **Restore project**.
 
 ---
 
@@ -85,7 +68,7 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
 
 ---
 
-## 5. Smart scraping (Phase 1)
+## 5. Smart scraping
 
 - **New-only runs.** The admin picks 10/20/40/60 *new* leads. A run continues from
   `scrape_cursors` (per city + niche + area), skips businesses already in the CRM,
@@ -108,7 +91,7 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
   `rejected_count`, `dnc_count`, `duplicate_count`, `possible_duplicate_count`,
   `searches_used`, `areas_used`, `exhausted` and a plain `message`.
 
-## 6. Lead workspace (Phase 3)
+## 6. Lead workspace
 
 - **Search and counts** run in the database: `search_leads(jsonb)` and
   `lead_counts(jsonb)`. Both respect row-level security, so reps only see their
@@ -125,7 +108,7 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
 - **Add a stage:** `ALTER TYPE lead_status ADD VALUE` in its own migration,
   then `lib/leads/stages.ts` and the `--stage-*` colour in `app/globals.css`.
 
-## 7. Today queue and reminders (Phase 4)
+## 7. Today queue and reminders
 
 - **Buckets** come from `today_queue(jsonb)` (`"today"` is India time): overdue,
   due today, new hot leads (heat ≥ 70, mine or unassigned, top 10) and leads in
@@ -168,7 +151,7 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
   `public/splash/*.png` (regenerate for new iPhone sizes and add them to
   `splashScreens()` in `app/layout.tsx`).
 
-## 9. Map and field visits (Phase 6)
+## 9. Map and field visits
 
 - **Map** (`/dashboard/map`): `map_leads()` returns the leads the caller can
   see that have coordinates (won/lost only on request), with the Leads filters.
@@ -190,7 +173,7 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
 - **Privacy:** the rep's position is stored only at check-in, rounded to 5
   decimals (about 1 m), on the lead's history. Nothing tracks reps otherwise.
 
-## 10. Sales analytics (Phase 7)
+## 10. Sales analytics
 
 - **Where the numbers come from:** `sales_stats(from, to, owner)` returns the
   whole Analytics page in one call; `team_leaderboard(from, to)` ranks the
@@ -218,7 +201,7 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
   `idx_lead_activity_actor_time`, `idx_lead_activity_type_time` and
   `idx_crm_leads_closed_at`.
 
-## 11. Scheduled scrapes and retries (Phase 8)
+## 11. Scheduled scrapes and retries
 
 - **Where:** Scrapes → **Scheduled scrapes** (admins only). Each schedule is a
   city, niche, size (10/20/40/60 new), weekdays and a time in India time. At
@@ -249,11 +232,9 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
   `retrying` forever. Failures back off 60 s, 120 s, 240 s … then `failed`
   (`dlq_fail_retry()`). A retried **clean** step now carries the run on to
   scoring and marks it done ("Recovered by automatic retry.").
-- **Fallback scraper:** `ENABLE_SELENIUM_FALLBACK` is off. The Docker image has
-  no Chrome, so a SerpApi outage goes straight to the retry queue with
-  "SerpApi is unavailable … the fallback scraper is off".
+- **SerpApi outage:** the run goes to the retry queue. There is no second scraper.
 
-## 12. Compliance: Do-Not-Contact, audit log, retention (Phase 9)
+## 12. Compliance: Do-Not-Contact, audit log, retention
 
 - **Do-Not-Contact (DNC):** `dnc_registry` holds normalised phones, website
   domains and Google place ids. A business on it is never scraped again (the
@@ -303,7 +284,7 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
 - **Privacy notice:** `/privacy` (public, linked from the login page). It is
   generic; add the operator's name and a contact address before relying on it.
 
-## 13. Team and assignment (Phase 5)
+## 13. Team and assignment
 
 - **Inviting.** Team → Invite teammate. Supabase emails a one-time link
   (`/auth/confirm` → `/welcome`, where they choose a password). If the email
@@ -350,7 +331,7 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
 | Scrapes never finish | Active Jobs panel stage; backend logs; `run` row `status` | Stage timeout/quota → check `/api/metrics`, SerpApi/Gemini quota; failed runs auto-marked. |
 | 429s on scrape/score | Expected under burst (global cap, see `config.py`) | Raise `SCRAPE_RATE_LIMIT` / `SCORE_RATE_LIMIT` if legitimately needed. |
 | Pitch generation fails | Sentry; Vercel function logs | Gemini quota → Groq fallback should engage; check `NEXT_PUBLIC_GEMINI_DAILY_LIMIT`. |
-| Board empty after deploy | RLS / auth | Confirm login + `run make seed` for demo data. |
+| Board empty after deploy | RLS / auth | Confirm the login is active and has the right role; a new database starts empty. |
 
 ## 15. Tests and CI
 
@@ -360,9 +341,8 @@ Rotation cadence: quarterly, and immediately on any suspected leak. After rotati
 |---|---|
 | `build` | lint, types, Vitest, production build |
 | `python-backend` | Black, config check, pytest |
-| `e2e` | a throwaway Supabase from `ci/supabase/config.toml`, built from `schema.sql` + `rls_policies.sql`; `scripts/run_sql_tests.sh`; Playwright + axe against the built app |
+| `e2e` | a throwaway Supabase built from `supabase/migrations/`; `scripts/run_sql_tests.sh`; Playwright + axe against the built app |
 
 - A failed `e2e` run keeps the Playwright report and traces for 3 days (download the `playwright-report` artifact). Users and data in it are throwaway.
-- **Changing the database:** add a migration, mirror it into `schema.sql` / `rls_policies.sql` (CI builds from these, so a miss shows up there), and add checks to a suite in `supabase/tests/`.
+- **Changing the database:** add a file with `supabase migration new <name>`, add checks to a suite in `supabase/tests/`, then apply it to production with `supabase db push --db-url "$SUPABASE_DB_URL"` before deploying the code that needs it. Never edit an applied migration.
 - Each SQL suite empties the app tables inside a rolled-back transaction. The runner refuses any host that isn't local.
-- Local commands are in the README under Testing.

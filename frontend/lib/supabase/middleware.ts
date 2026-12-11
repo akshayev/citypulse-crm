@@ -4,7 +4,6 @@ import { NextResponse, type NextRequest } from "next/server";
 /**
  * Supabase middleware helper — refreshes auth session on each request.
  * Used by Next.js Edge Middleware.
- * Source: 05-Frontend-Architecture.md
  */
 export async function updateSession(request: NextRequest) {
   if (

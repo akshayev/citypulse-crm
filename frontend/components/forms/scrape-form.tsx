@@ -17,7 +17,6 @@ import { describeProgress, useCitySuggestions, useScrapeProgress } from "@/lib/s
 
 /**
  * Scraper Trigger Form — Zod-validated admin form
- * Source: 07-Forms-and-Validation.md
  *
  * City: non-empty string
  * Niche: selected from predefined enum list
