@@ -246,32 +246,11 @@ def test_verdict_counts_and_possible_duplicates(mocker):
     assert not stored_ids & {"a0", "a1", "a2", "a3"}
 
 
-def test_empty_serpapi_result_does_not_use_selenium(mocker):
-    w = FakeWorld(pages={}, areas=[]).install(mocker)
-    sel = mocker.patch.object(sc, "scrape_google_maps_selenium")
+def test_empty_serpapi_result_is_not_an_error(mocker):
+    FakeWorld(pages={}, areas=[]).install(mocker)
     res = _run(target=20)
-    sel.assert_not_called()
     assert res["status"] == "no_new"
     assert res["exhausted"] is True
-
-
-def test_serpapi_failure_on_first_page_falls_back_to_selenium(mocker):
-    w = FakeWorld().install(mocker)
-    mocker.patch.object(sc.settings, "enable_selenium_fallback", True)
-
-    async def boom(query, start):
-        raise RuntimeError("SerpApi error: Invalid API key")
-
-    mocker.patch.object(sc, "_fetch_page", boom)
-
-    async def selenium(city, niche):
-        return {"count": 2, "raw_data": {"local_results": _items("s", 2)}}
-
-    mocker.patch.object(sc, "scrape_google_maps_selenium", selenium)
-    res = _run(target=20)
-    assert res["status"] == "success"
-    assert res["source"] == "selenium_fallback"
-    assert res["new_count"] == 2
 
 
 def test_fetch_page_treats_empty_marker_as_no_results(mocker):
@@ -310,6 +289,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 import backend.main as main  # noqa: E402
 from backend.ai_pipeline import cleaner  # noqa: E402
+from backend.api import pipeline as pipeline_api  # noqa: E402
+from backend.pipeline import retry_worker, runner  # noqa: E402
 
 
 def test_no_new_run_ends_done_with_message(mocker):
@@ -318,9 +299,9 @@ def test_no_new_run_ends_done_with_message(mocker):
     async def update_run(run_id, **fields):
         updates.append(fields)
 
-    mocker.patch.object(main, "update_run", update_run)
+    mocker.patch.object(runner, "update_run", update_run)
     mocker.patch.object(
-        main,
+        runner,
         "scrape_google_maps",
         AsyncMock(
             return_value={
@@ -335,8 +316,8 @@ def test_no_new_run_ends_done_with_message(mocker):
             }
         ),
     )
-    clean = mocker.patch.object(main, "clean_raw_scrape", AsyncMock())
-    asyncio.run(main._run_full_pipeline("Kochi", "salons", run_id="r1", target=20))
+    clean = mocker.patch.object(runner, "clean_raw_scrape", AsyncMock())
+    asyncio.run(runner.run_full_pipeline("Kochi", "salons", run_id="r1", target=20))
     clean.assert_not_called()
     last = updates[-1]
     assert last["status"] == "done"
@@ -345,13 +326,13 @@ def test_no_new_run_ends_done_with_message(mocker):
 
 
 def test_run_message_variants():
-    assert "budget" in main._run_message(
+    assert "budget" in runner.run_message(
         {"budget_exhausted": True, "new_count": 3, "target": 20}, "Kochi", "salons"
     )
-    assert "only 4" in main._run_message(
+    assert "only 4" in runner.run_message(
         {"exhausted": True, "new_count": 4, "target": 20}, "Kochi", "salons"
     )
-    assert main._run_message({"new_count": 20, "target": 20}, "K", "s") is None
+    assert runner.run_message({"new_count": 20, "target": 20}, "K", "s") is None
 
 
 def test_scrape_request_rejects_odd_target():
@@ -423,7 +404,7 @@ H = {"x-api-key": "dev-secret-key-123"}
 
 def test_duplicate_discard(mocker):
     db, dups = _dup_db()
-    mocker.patch.object(main, "get_supabase_client", lambda: db)
+    mocker.patch.object(pipeline_api, "get_supabase_client", lambda: db)
     r = TestClient(main.app).post(f"{URL}/discard", headers=H)
     assert r.status_code == 200 and r.json()["status"] == "discarded"
     assert dups.update.call_args[0][0]["status"] == "discarded"
@@ -431,14 +412,14 @@ def test_duplicate_discard(mocker):
 
 def test_duplicate_keep_runs_clean_and_score(mocker):
     db, dups = _dup_db()
-    mocker.patch.object(main, "get_supabase_client", lambda: db)
+    mocker.patch.object(pipeline_api, "get_supabase_client", lambda: db)
     clean = mocker.patch.object(
-        main,
+        pipeline_api,
         "clean_raw_scrape",
         AsyncMock(return_value={"status": "success", "cleaned": 1}),
     )
     score = mocker.patch.object(
-        main, "score_batch_from_scrape", AsyncMock(return_value={"scored": 1})
+        pipeline_api, "score_batch_from_scrape", AsyncMock(return_value={"scored": 1})
     )
     r = TestClient(main.app).post(f"{URL}/keep", headers=H, json={})
     assert r.status_code == 200 and r.json()["scored"] == 1
@@ -449,7 +430,7 @@ def test_duplicate_keep_runs_clean_and_score(mocker):
 
 def test_duplicate_already_reviewed_is_409(mocker):
     db, _ = _dup_db(status="kept")
-    mocker.patch.object(main, "get_supabase_client", lambda: db)
+    mocker.patch.object(pipeline_api, "get_supabase_client", lambda: db)
     r = TestClient(main.app).post(f"{URL}/keep", headers=H)
     assert r.status_code == 409
 
@@ -484,10 +465,6 @@ def test_failed_run_keeps_backlog(mocker):
 
     mocker.patch.object(sc, "_fetch_page", boom)
 
-    async def no_chrome(city, niche):
-        raise RuntimeError("Selenium fallback unavailable")
-
-    mocker.patch.object(sc, "scrape_google_maps_selenium", no_chrome)
     mocker.patch.object(sc, "push_to_dlq", AsyncMock())
     res = _run(target=10)
     assert res["status"] == "error"
@@ -525,7 +502,7 @@ def test_fetch_page_retries_transient_error_once(mocker):
 
 def test_dlq_scrape_retry_runs_whole_pipeline(mocker):
     mocker.patch.object(
-        main,
+        retry_worker,
         "scrape_google_maps",
         AsyncMock(
             return_value={
@@ -536,76 +513,71 @@ def test_dlq_scrape_retry_runs_whole_pipeline(mocker):
             }
         ),
     )
-    mocker.patch.object(main, "create_run", AsyncMock(return_value="r9"))
-    mocker.patch.object(main, "update_run", AsyncMock())
+    mocker.patch.object(retry_worker, "create_run", AsyncMock(return_value="r9"))
+    mocker.patch.object(retry_worker, "update_run", AsyncMock())
     clean = mocker.patch.object(
-        main,
+        retry_worker,
         "clean_raw_scrape",
         AsyncMock(return_value={"status": "success", "cleaned": 4}),
     )
     score = mocker.patch.object(
-        main, "score_batch_from_scrape", AsyncMock(return_value={"scored": 4})
+        retry_worker, "score_batch_from_scrape", AsyncMock(return_value={"scored": 4})
     )
     res = asyncio.run(
-        main._retry_scrape_pipeline({"city": "Kochi", "niche": "salons", "target": 10})
+        retry_worker._retry_scrape_pipeline(
+            {"city": "Kochi", "niche": "salons", "target": 10}
+        )
     )
     assert res["status"] == "success"
     clean.assert_awaited_once()
     score.assert_awaited_once()
-    assert main.update_run.await_args_list[-1].kwargs["status"] == "done"
+    assert retry_worker.update_run.await_args_list[-1].kwargs["status"] == "done"
 
 
-def test_fallback_off_goes_to_dlq_without_selenium(mocker):
-    """B18: with the fallback off (the default), an outage never tries Chrome."""
+def test_serpapi_outage_goes_to_dlq(mocker):
     FakeWorld().install(mocker)
-    mocker.patch.object(sc.settings, "enable_selenium_fallback", False)
 
     async def boom(query, start):
         raise RuntimeError("SerpApi error: Invalid API key")
 
     mocker.patch.object(sc, "_fetch_page", boom)
-    sel = mocker.patch.object(sc, "scrape_google_maps_selenium")
     dlq = mocker.patch.object(sc, "push_to_dlq", AsyncMock())
     res = _run(target=20)
-    sel.assert_not_called()
     assert res["status"] == "error"
-    assert "fallback scraper is off" in res["error"]
+    assert "Invalid API key" in res["error"]
     dlq.assert_awaited_once()
-
-
-def test_scraper_module_does_not_import_selenium():
-    # Selenium is imported inside the fallback only, so the app loads without it.
-    assert not hasattr(sc, "webdriver")
 
 
 def test_dlq_clean_retry_continues_to_scoring(mocker):
     """B3: a successful clean retry scores the leads and finishes the run."""
-    mocker.patch.object(main, "update_run", AsyncMock())
+    mocker.patch.object(retry_worker, "update_run", AsyncMock())
     clean = mocker.patch.object(
-        main,
+        retry_worker,
         "clean_raw_scrape",
         AsyncMock(return_value={"status": "success", "cleaned": 5}),
     )
     score = mocker.patch.object(
-        main, "score_batch_from_scrape", AsyncMock(return_value={"scored": 5})
+        retry_worker, "score_batch_from_scrape", AsyncMock(return_value={"scored": 5})
     )
-    res = asyncio.run(main._retry_clean_pipeline({"scrape_id": "s1", "run_id": "r1"}))
+    res = asyncio.run(
+        retry_worker._retry_clean_pipeline({"scrape_id": "s1", "run_id": "r1"})
+    )
     assert res["status"] == "success"
     assert clean.await_args.kwargs["run_id"] == "r1"
     score.assert_awaited_once_with(scrape_id="s1")
-    last = main.update_run.await_args_list[-1]
+    last = retry_worker.update_run.await_args_list[-1]
     assert last.args[0] == "r1" and last.kwargs["status"] == "done"
 
 
 def test_dlq_clean_retry_failure_stops(mocker):
-    mocker.patch.object(main, "update_run", AsyncMock())
+    mocker.patch.object(retry_worker, "update_run", AsyncMock())
     mocker.patch.object(
-        main,
+        retry_worker,
         "clean_raw_scrape",
         AsyncMock(return_value={"status": "error", "error": "still broken"}),
     )
-    score = mocker.patch.object(main, "score_batch_from_scrape", AsyncMock())
-    res = asyncio.run(main._retry_clean_pipeline({"scrape_id": "s1"}))
+    score = mocker.patch.object(retry_worker, "score_batch_from_scrape", AsyncMock())
+    res = asyncio.run(retry_worker._retry_clean_pipeline({"scrape_id": "s1"}))
     assert res["status"] == "error"
     score.assert_not_awaited()
 
@@ -614,5 +586,4 @@ def test_cleaner_maps_raw_source_to_shop_source():
     from backend.ai_pipeline import cleaner
 
     assert cleaner._SOURCES["serpapi"] == "google_maps"
-    assert cleaner._SOURCES["selenium_fallback"] == "google_maps_browser"
     assert cleaner._SOURCES["duplicate_review"] == "duplicate_review"

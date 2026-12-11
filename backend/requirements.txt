@@ -5,8 +5,6 @@ python-dotenv==1.1.0
 httpx==0.28.1
 google-genai==1.14.0
 google-search-results==2.4.2
-selenium==4.43.0
-webdriver-manager==4.0.2
 pydantic==2.11.2
 pydantic-settings==2.9.1
 tenacity==9.0.0
@@ -14,8 +12,3 @@ slowapi==0.1.9
 limits==5.8.0  # slowapi's storage backend — pinned for reproducible CI (slowapi leaves it unbounded)
 sentry-sdk[fastapi]==2.63.0
 pywebpush==2.5.0
-
-# Test dependencies
-pytest==8.3.5
-pytest-mock==3.14.0
-psycopg2-binary==2.9.10

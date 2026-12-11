@@ -1,6 +1,5 @@
 """
 CityPulse CRM — Medallion Data Cleaner (Silver Layer)
-Source: 01-System-Architecture.md, 12-Features-Roadmap.md
 
 Python logic that:
 1. Sanitizes scraped data from Bronze layer
@@ -31,7 +30,6 @@ async def _check_dnc(
     """
     Check if a lead matches any entry in the DNC registry.
     Returns True if the lead should be BLOCKED (is on DNC list).
-    Source: 03-Security-and-Compliance.md
     """
     db = get_supabase_client()
     import asyncio
@@ -73,7 +71,6 @@ async def _check_dnc(
 # raw_scrapes.source -> cleaned_shops.source (where a business was found).
 _SOURCES = {
     "serpapi": "google_maps",
-    "selenium_fallback": "google_maps_browser",
     "duplicate_review": "duplicate_review",
 }
 
@@ -119,7 +116,7 @@ async def clean_raw_scrape(
 
         for item in local_results:
             try:
-                # Extract key fields from SerpApi/Selenium response
+                # Extract key fields from SerpApi response
                 place_id = (
                     item.get("place_id") or item.get("data_id") or item.get("data_cid")
                 )

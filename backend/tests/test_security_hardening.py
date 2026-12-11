@@ -4,7 +4,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.config import Settings
-from backend.main import verify_api_key
+from backend.api.deps import verify_api_key
 
 
 def test_verify_api_key_accepts_correct_key():

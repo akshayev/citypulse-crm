@@ -1,18 +1,13 @@
 """
-CityPulse CRM — SerpApi Google Maps Scraper
-Source: 01-System-Architecture.md, 12-Features-Roadmap.md
+SerpApi Google Maps scraper.
 
-Scrapes Google Maps for local businesses. SerpApi is the SUPPORTED/primary
-path; the headless Selenium fallback is best-effort only (see notes on
-scrape_google_maps_selenium). Results are stored as raw JSON in the Bronze
-layer (raw_scrapes table).
+Collects businesses that are new to the CRM. Results are stored as raw JSON in
+the Bronze layer (raw_scrapes table).
 """
 
-import hashlib
 import logging
 import asyncio
 import math
-import shutil
 from serpapi import GoogleSearch
 
 from backend.config import settings
@@ -294,9 +289,8 @@ async def scrape_google_maps(
     widens to the city's areas once the whole-city search is used up. Every
     SerpApi call is taken from the monthly budget first.
 
-    Primary: SerpApi. Fallback (only if SerpApi fails before the first page):
-    best-effort headless Selenium. The new businesses are stored as one Bronze
-    row (raw_scrapes); the run report counts come back in the result.
+    The new businesses are stored as one Bronze row (raw_scrapes); the run
+    report counts come back in the result.
 
     push_to_dlq_on_error: True on the first attempt; the DLQ worker passes False
     on retries so it does not create duplicate DLQ rows.
@@ -310,42 +304,6 @@ async def scrape_google_maps(
             raise SerpApiUnavailable("SERPAPI_KEY is not configured")
         logger.info(f"Starting SerpApi scrape: '{query}' (target {target} new)")
         flags = await _collect_new(state)
-    except SerpApiUnavailable as e:
-        source = "selenium_fallback"
-        flags = {"exhausted": False, "budget_exhausted": False, "page_limit": False}
-        try:
-            if not settings.enable_selenium_fallback:
-                # B18: no Chrome in the Docker image, so don't pretend.
-                raise RuntimeError("fallback scraper is off")
-            logger.error(f"SerpApi unavailable ({e}). Falling back to Selenium...")
-            selenium_results = await scrape_google_maps_selenium(city, niche)
-            items = selenium_results["raw_data"]["local_results"]
-            await state.process(items)
-            state.pages.append({"query": query, "source": source, "count": len(items)})
-        except Exception as se:
-            if settings.enable_selenium_fallback:
-                error_msg = (
-                    f"Scraping failed (both SerpApi and Selenium) for "
-                    f"'{city}/{niche}': SerpApi: {e}; Selenium: {se}"
-                )
-            else:
-                error_msg = (
-                    f"Scraping failed for '{city}/{niche}': SerpApi is unavailable "
-                    f"({e}); the fallback scraper is off."
-                )
-            logger.error(error_msg)
-            if push_to_dlq_on_error:
-                await push_to_dlq(
-                    task_type="scrape",
-                    payload={
-                        "city": city,
-                        "niche": niche,
-                        "created_by": created_by,
-                        "target": target,
-                    },
-                    error_message=error_msg,
-                )
-            return {"status": "error", "error": error_msg, "dlq": push_to_dlq_on_error}
     except Exception as e:
         error_msg = f"Scraping failed for '{city}/{niche}': {e}"
         logger.error(error_msg)
@@ -398,130 +356,6 @@ async def scrape_google_maps(
     stored = await _store_and_return(raw_data, city, niche, created_by, source)
     await _finalize_backlog(state)
     return {**stored, **report}
-
-
-def _synthetic_place_id(name: str, locality: str) -> str:
-    """
-    Stable synthetic id for Selenium-scraped businesses.
-
-    Google Maps does not reliably expose a stable place_id in the results feed,
-    and the Silver layer drops rows without a place_id. A deterministic hash of
-    (name, locality) lets these rows flow through Silver/Gold and makes
-    re-scraping the same business idempotent (it upserts the same row).
-    """
-    digest = hashlib.sha1(
-        f"{name}|{locality}".strip().lower().encode("utf-8")
-    ).hexdigest()
-    return f"sel_{digest[:24]}"
-
-
-async def scrape_google_maps_selenium(city: str, niche: str) -> dict:
-    """
-    Best-effort headless Selenium fallback for Google Maps.
-
-    IMPORTANT — this is a brittle, best-effort fallback, not a supported path:
-    - Google Maps' DOM/class names change often, so extraction may yield nothing.
-      When it does, we return count=0 and the caller reports no_results; we never
-      store a misleading "success" Bronze row with zero usable businesses.
-    - It needs a real Chrome/Chromedriver and will NOT run on serverless web
-      hosts (Vercel/Render web services). SerpApi is the supported scraper.
-    """
-    if not any(
-        shutil.which(b)
-        for b in (
-            "google-chrome",
-            "google-chrome-stable",
-            "chromium",
-            "chromium-browser",
-        )
-    ):
-        # Render's web runtime has no Chrome (B18): fail fast with a clear reason.
-        raise RuntimeError("Selenium fallback unavailable (no Chrome on this server)")
-
-    # Imported here so the app (and its Docker image) never needs Selenium
-    # unless the fallback is switched on.
-    from selenium import webdriver
-    from selenium.webdriver.chrome.options import Options
-    from selenium.webdriver.chrome.service import Service
-    from selenium.webdriver.common.by import By
-    from selenium.webdriver.support import expected_conditions as EC
-    from selenium.webdriver.support.ui import WebDriverWait
-    from webdriver_manager.chrome import ChromeDriverManager
-
-    query = f"{niche} in {city}"
-    url = f"https://www.google.com/maps/search/{query.replace(' ', '+')}"
-
-    logger.info(f"Starting best-effort Selenium fallback scrape: {url}")
-
-    options = Options()
-    options.add_argument("--headless=new")
-    options.add_argument("--no-sandbox")
-    options.add_argument("--disable-dev-shm-usage")
-    options.add_argument("--disable-gpu")
-    options.add_argument(
-        "user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-    )
-
-    def _run_selenium():
-        results = []
-        driver = webdriver.Chrome(
-            service=Service(ChromeDriverManager().install()), options=options
-        )
-        try:
-            driver.get(url)
-            WebDriverWait(driver, 15).until(
-                EC.presence_of_element_located((By.CSS_SELECTOR, "[role='feed']"))
-            )
-
-            # Result cards are the children of the results feed. The listing
-            # link's aria-label carries the business name and is more stable
-            # than the frequently-rotated CSS class names.
-            cards = driver.find_elements(By.CSS_SELECTOR, "[role='feed'] > div")
-            for card in cards[:20]:
-                try:
-                    link = card.find_element(By.CSS_SELECTOR, "a[href*='/maps/place/']")
-                    name = (link.get_attribute("aria-label") or "").strip()
-                    if not name:
-                        continue
-
-                    # Best-effort address (may be absent); never fabricate it.
-                    address = None
-                    spans = [
-                        s.text.strip()
-                        for s in card.find_elements(By.CSS_SELECTOR, "span")
-                        if s.text.strip()
-                    ]
-                    if spans:
-                        address = spans[-1]
-
-                    results.append(
-                        {
-                            "place_id": _synthetic_place_id(name, city),
-                            "title": name,
-                            "address": address,
-                            "type": niche,
-                            "source": "selenium_fallback",
-                        }
-                    )
-                except Exception:
-                    continue
-            return results
-        finally:
-            driver.quit()
-
-    extracted = await asyncio.to_thread(_run_selenium)
-
-    if not extracted:
-        logger.warning(
-            f"Selenium fallback extracted no usable results for '{query}'; "
-            "returning no_results instead of an empty 'success'."
-        )
-
-    return {
-        "count": len(extracted),
-        "raw_data": {"local_results": extracted, "source": "selenium_fallback"},
-    }
 
 
 async def _store_and_return(

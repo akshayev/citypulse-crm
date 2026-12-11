@@ -195,11 +195,12 @@ def test_worker_does_nothing_without_keys(monkeypatch):
 def test_push_test_endpoint(monkeypatch, keys):
     from fastapi.testclient import TestClient
     from backend import main
+    from backend.api import ops
 
     async def fake_send(user_id, payload):
         return 1 if user_id == "11111111-1111-1111-1111-111111111111" else 0
 
-    monkeypatch.setattr(main, "send_to_user", fake_send)
+    monkeypatch.setattr(ops, "send_to_user", fake_send)
     client = TestClient(main.app)
     h = {"X-API-Key": "dev-secret-key-123"}
     ok = client.post(

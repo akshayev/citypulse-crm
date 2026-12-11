@@ -1,6 +1,5 @@
 """
 CityPulse CRM — Dead Letter Queue (DLQ)
-Source: 01-System-Architecture.md
 
 Failed scrapes or Gemini timeouts are pushed to dlq_tasks.
 Implements exponential backoff retry logic.

@@ -1,6 +1,5 @@
 """
 CityPulse CRM — FinOps Limiter
-Source: 03-Security-and-Compliance.md
 
 Checks daily_api_usage table before any third-party API call.
 Hard blocks at quota with HTTP 429.

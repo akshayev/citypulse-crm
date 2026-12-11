@@ -25,7 +25,7 @@ def _rate_limit_disabled():
     would accumulate hits against the shared in-memory limiter and flake. The
     dedicated rate-limit test re-enables it for itself.
     """
-    from backend.main import limiter
+    from backend.api.deps import limiter
 
     limiter.enabled = False
     yield

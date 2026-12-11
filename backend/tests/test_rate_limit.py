@@ -8,7 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 import backend.main as main
-from backend.main import app, limiter
+from backend.api.deps import limiter
+from backend.main import app
 
 client = TestClient(app)
 
@@ -31,9 +32,11 @@ def limiter_on(monkeypatch):
 
 def test_scrape_rate_limited(mocker, limiter_on):
     """The 3rd call within the window is rejected with 429."""
-    mocker.patch("backend.main.check_and_increment_scraper_quota", return_value=True)
-    mocker.patch("backend.main.create_run", return_value="test-run-id")
-    mocker.patch("backend.main._run_full_pipeline", return_value=True)
+    mocker.patch(
+        "backend.api.pipeline.check_and_increment_scraper_quota", return_value=True
+    )
+    mocker.patch("backend.api.pipeline.create_run", return_value="test-run-id")
+    mocker.patch("backend.api.pipeline.run_full_pipeline", return_value=True)
 
     payload = {"city": "New York", "niche": "restaurants"}
 

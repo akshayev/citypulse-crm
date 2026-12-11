@@ -1,4 +1,5 @@
 import backend.main as main
+from backend.pipeline import retry_worker
 import pytest
 from fastapi.testclient import TestClient
 from backend.main import app
@@ -10,10 +11,10 @@ client = TestClient(app)
 def _restore_dlq_heartbeat():
     """Snapshot/restore the module global these tests mutate, so the readiness
     tests stay self-contained regardless of ordering or future additions."""
-    saved = main._dlq_last_beat
+    saved = retry_worker.last_beat
     saved_sched = main.scheduler.last_beat
     yield
-    main._dlq_last_beat = saved
+    retry_worker.last_beat = saved
     main.scheduler.last_beat = saved_sched
 
 
@@ -25,8 +26,8 @@ def test_read_health():
 
 def test_readiness_ok(mocker):
     """DB reachable + fresh DLQ and scheduler heartbeats → 200 ready."""
-    mocker.patch("backend.main._db_ping", return_value=None)
-    main._dlq_last_beat = main.time.monotonic()
+    mocker.patch("backend.api.health._db_ping", return_value=None)
+    retry_worker.last_beat = main.time.monotonic()
     main.scheduler.last_beat = main.time.monotonic()
 
     response = client.get("/api/health/ready")
@@ -38,8 +39,10 @@ def test_readiness_ok(mocker):
 
 def test_readiness_db_down(mocker):
     """DB unreachable → 503 not_ready, db check False."""
-    mocker.patch("backend.main._db_ping", side_effect=Exception("connection refused"))
-    main._dlq_last_beat = main.time.monotonic()
+    mocker.patch(
+        "backend.api.health._db_ping", side_effect=Exception("connection refused")
+    )
+    retry_worker.last_beat = main.time.monotonic()
 
     response = client.get("/api/health/ready")
     assert response.status_code == 503
@@ -50,9 +53,9 @@ def test_readiness_db_down(mocker):
 
 def test_readiness_dlq_stale(mocker):
     """A stale DLQ heartbeat → 503 even when the DB is fine."""
-    mocker.patch("backend.main._db_ping", return_value=None)
+    mocker.patch("backend.api.health._db_ping", return_value=None)
     # Push the heartbeat well past the staleness window.
-    main._dlq_last_beat = (
+    retry_worker.last_beat = (
         main.time.monotonic() - main.settings.dlq_heartbeat_max_age_seconds - 10
     )
 
@@ -63,8 +66,8 @@ def test_readiness_dlq_stale(mocker):
 
 def test_readiness_scheduler_dead(mocker):
     """A scheduler that stopped beating long ago → 503."""
-    mocker.patch("backend.main._db_ping", return_value=None)
-    main._dlq_last_beat = main.time.monotonic()
+    mocker.patch("backend.api.health._db_ping", return_value=None)
+    retry_worker.last_beat = main.time.monotonic()
     main.scheduler.last_beat = main.time.monotonic() - 10_000
     response = client.get("/api/health/ready")
     assert response.status_code == 503

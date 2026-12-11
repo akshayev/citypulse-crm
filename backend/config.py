@@ -76,10 +76,6 @@ class Settings(BaseSettings):
     schedule_interval_seconds: int = 60
     schedule_budget_reserve: float = 0.2
 
-    # The headless-Chrome fallback scraper (B18). The Docker image has no Chrome,
-    # so it is off unless a host that has Chrome turns it on.
-    enable_selenium_fallback: bool = False
-
     # Public address of the web app; invite links point here (Phase 5).
     site_url: str = "https://citypulse-crm.vercel.app"
 

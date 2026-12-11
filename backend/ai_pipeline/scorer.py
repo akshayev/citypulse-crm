@@ -1,6 +1,5 @@
 """
 CityPulse CRM — AI Heat Score Evaluator (Gold Layer)
-Source: 01-System-Architecture.md, 11-LLM-Prompt-Architecture.md
 
 Uses Gemini 2.5 Flash (with a free Groq fallback) to read Silver layer data
 and assign a Heat Score (0-100) based on digital footprint gaps.

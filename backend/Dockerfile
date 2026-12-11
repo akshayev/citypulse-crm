@@ -1,17 +1,18 @@
-# CityPulse CRM — Backend (FastAPI) image
+# CityPulse CRM: backend (FastAPI)
 FROM python:3.11-slim
 
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 
-# System deps kept minimal. The Selenium fallback needs Chrome at runtime and is
-# NOT installed here (SerpApi is the supported scraper; the demo uses seed data).
 COPY backend/requirements.txt ./backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 
 COPY backend ./backend
-COPY pytest.ini ./pytest.ini
+
+RUN useradd --system --uid 10001 app
+USER app
 
 EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"
 CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
-
-# End of Dockerfile

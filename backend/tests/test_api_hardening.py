@@ -1,7 +1,8 @@
 """Tests for B2 API hardening: input limits + body-size cap."""
 
 from fastapi.testclient import TestClient
-from backend.main import app, _MAX_CITY_LENGTH
+from backend.api.schemas import MAX_CITY_LENGTH
+from backend.main import app
 from backend.config import settings
 
 client = TestClient(app)
@@ -11,7 +12,7 @@ HEADERS = {"x-api-key": "dev-secret-key-123"}
 
 def test_oversized_city_rejected():
     """A city longer than the cap fails Pydantic validation (422)."""
-    long_city = "x" * (_MAX_CITY_LENGTH + 1)
+    long_city = "x" * (MAX_CITY_LENGTH + 1)
     response = client.post(
         "/api/scrape",
         json={"city": long_city, "niche": "restaurants"},

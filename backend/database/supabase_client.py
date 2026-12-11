@@ -1,6 +1,5 @@
 """
 CityPulse CRM — Supabase Client (Singleton)
-Source: 01-System-Architecture.md
 """
 
 from supabase import create_client, Client
